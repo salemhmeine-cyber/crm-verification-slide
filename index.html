@@ -72,7 +72,7 @@ details summary{cursor:pointer;font-weight:600;min-height:32px}
     <label>Count each verification by<select id="mode"><option value="team">Verifier's team (team export)</option><option value="area">Work area (Site – Level 1)</option></select></label>
     <label>Completed counts<select id="unit"><option value="row">Each critical control checked</option><option value="form">Each verification form (ID)</option></select></label>
     <label>Verifications per supervisor<input type="number" id="perSup" min="0" step="1" style="width:110px"></label>
-    <label>Yesterday's date<input type="date" id="yday" style="width:170px"></label>
+    <label style="display:none">Yesterday's date<input type="date" id="yday"></label>
     <label>Table colours<select id="look"><option value="soft">Soft (recommended)</option><option value="excel">Original (Excel)</option><option value="palette">Your palette</option></select></label>
     <label>Slide title<input type="text" id="title" style="width:160px"></label>
   </div>
@@ -312,8 +312,7 @@ function layout(R){
 function kpis(R){
   const T=R.T,act=R.D.filter(d=>d.plan>0),zero=act.filter(d=>d.done===0),best=T.done?[...act].sort((a,b)=>b.vp-a.vp)[0]:null;
   const nm=a=>a.length?a.slice(0,3).map(d=>d.name).join(', ')+(a.length>3?' +'+(a.length-3):''):'None';
-  return[{l:'Yesterday · '+dLabel(yDay()),v:T.yd.toLocaleString('en-US'),s:T.ydOld?'Reload the report to see days':T.ydn+' non-compliance'},
-    {l:'Completed',v:T.done.toLocaleString('en-US'),up:T.yd,s:'of '+T.plan.toLocaleString('en-US')+' planned'},
+  return[{l:'Completed',v:T.done.toLocaleString('en-US'),s:'of '+T.plan.toLocaleString('en-US')+' planned'},
     {l:'Verification rate',v:pct(T.vp),s:T.plan-T.done>0?(T.plan-T.done).toLocaleString('en-US')+' still to do':'Target reached',bar:T.vp},
     {l:'Non-compliance',v:T.n.toLocaleString('en-US'),s:''},
     {l:'Non-compliance %',v:pct(T.np),s:'',bar:T.np},
