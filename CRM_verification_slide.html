@@ -169,7 +169,7 @@ function useBuiltin(force){let B;try{B=JSON.parse(document.getElementById('built
   if(force||!S.users){S.users=B.users.map(([name,teams,role,st])=>({name,teams,role,st}));S.uSkip=B.uSkip;S.fUsr=BI_LABEL}}
 useBuiltin(false);
 /* Confirmed by the user on 8 Dec 2026: three spelling matches; people with no team are left out. */
-{const conf={'Lucas Carvalho Reis':'Mining','Alioun Idriss Meimoun':'MEM','Zeinebou Breihmatt':'Power Generation'};
+{const conf={'Lucas Carvalho Reis':'Mining','Alioun Idriss Meimoun':'MEM','Zeinebou Breihmatt':'Power Generation','Wawa Ahmed':'Technical Services/Exploration','Senny Elhafedh':'Technical Services/Exploration','Nezar Beyatt':'Technical Services/Exploration'};
  for(const[n,d]of Object.entries(conf)){const k='v:'+NORM(n);if(!(k in S.over))S.over[k]=d}
  for(const n of['Mohamed Sidi Ahmedou','Abdoul Sarr','Ababacar Sow','Sidi Elbechir Msa Labs','Shawn Stevens','Jason Fletcher','Hse Betei','Cheikhna Ahmed Taleb','Abdelkader Hamadi','Zekeriya Mohamed Ebatt','Jamal Daouda','Mariem Breihmatt']){const k='v:'+NORM(n);if(!(k in S.over))S.over[k]=''}}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({...S,yday:''}))}catch(e){}};
