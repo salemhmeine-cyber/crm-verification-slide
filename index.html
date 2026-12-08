@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CRM verification slide</title>
+<meta name="claude:search" content="A tool that turns a team export and a supervisor verification report into a one-slide monthly table of verifications per department. You load two spreadsheets, set supervisors and planned verifications per department, and export the slide as PNG or PowerPoint. It looks like a coloured Excel scorecard on a 16:9 slide with an editing panel below.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: plain, exact work tool for a monthly safety meeting.
+   IDEA: the printed scorecard slide itself, previewed on a desk with its control sheet below.
+   PICTURE: the live 16:9 slide, drawn exactly as it will export.
+   COLOUR and TYPE (slide): white ground, user's palette slate #66777B, rust #B95E2E, gold #C59A5C, white paper, the slide's own red/green/purple as accents; Red Hat Display + Text.
+   LAYOUT: controls strip, slide (table + KPI cards), export row, then department sheet and checks in two columns. */
+:root{color-scheme:light dark;--bg:light-dark(#eef1f6,#0b1020);--card:light-dark(#fff,#141b30);--ink:light-dark(#121826,#e8ecf5);--mute:light-dark(#5a6478,#9aa5bd);--line:light-dark(#d5dbe6,#2a3352);--navy:#3c4649;--acc:#B95E2E;--red:#e00000;--grn:#00b050;--pur:#7030a0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--navy);color:#fff;padding:20px max(4vw,16px) 22px}
+h1{font:800 clamp(24px,3.2vw,34px)/1.05 "Red Hat Display",sans-serif;margin:0 0 14px;text-wrap:balance}
+h2{font:700 20px/1.2 "Red Hat Display",sans-serif;margin:0 0 10px}
+.ctl{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.ctl label{display:grid;gap:4px;font-size:13px;color:#e4d6c3}
+.drop{border:1.5px dashed #C59A5C;border-radius:10px;padding:8px 12px;min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;color:#fff;font-size:14px;max-width:320px}
+.drop.ok{border-style:solid;border-color:#4fc18a}
+.drop input{display:none}
+select,input,textarea,button{font:inherit;font-size:16px}
+select,input[type=number],input[type=text],textarea{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:44px}
+header select,header input{background:#4d5a5e;color:#fff;border-color:#66777B}
+button{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+button:focus-visible,input:focus-visible,select:focus-visible,.drop:focus-within{outline:3px solid #7aa2ff;outline-offset:2px}
+main{max-width:1240px;margin:0 auto;padding:20px max(3vw,12px) 60px}
+.stage{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;box-shadow:0 8px 30px #0b143322}
+canvas#slide{display:block;width:100%;aspect-ratio:16/9;background:#fff;border:1px solid #c9ced8}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+.note{font-size:13px;color:var(--mute)}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;margin-top:22px}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.scroll{overflow-x:auto}
+table.ed{border-collapse:collapse;width:100%;font-size:14px}
+table.ed th{text-align:left;font-weight:700;color:var(--mute);font-size:13px;padding:4px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+table.ed td{padding:4px 4px;border-bottom:1px solid var(--line);vertical-align:middle}
+table.ed input{width:100%;min-height:38px;font-size:15px;padding:6px 8px}
+table.ed input[type=number]{width:84px;text-align:right}
+table.ed td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ib{min-height:38px;padding:4px 9px;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{font-size:13px;border:1px solid var(--line);border-radius:999px;padding:2px 10px;color:var(--mute)}
+.iss{max-height:520px;overflow:auto;display:grid;gap:8px}
+.it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;border-bottom:1px solid var(--line);padding-bottom:8px}
+.it b{font-weight:600}.it select{min-height:38px;font-size:14px;max-width:210px}
+.it .note{grid-column:1/-1}
+.key{display:inline-flex;align-items:center;gap:6px;font-size:13px;margin-right:12px}
+.sw{width:14px;height:14px;border-radius:3px;display:inline-block}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 18px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+#toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+details summary{cursor:pointer;font-weight:600;min-height:32px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Monthly CRM verification slide</h1>
+  <div class="ctl">
+    <label>Team export (built in, load to replace)<span class="drop" id="dTeam" tabindex="0"><input type="file" id="fTeam" accept=".xlsx,.xls,.csv"><span id="lTeam">Choose or drop file</span></span></label>
+    <label>User list (built in, load to replace)<span class="drop" id="dUsr" tabindex="0"><input type="file" id="fUsr" accept=".xlsx,.xls,.csv"><span id="lUsr">Choose or drop file</span></span></label>
+    <label>Verification list report (.xls)<span class="drop" id="dVer" tabindex="0"><input type="file" id="fVer" accept=".xls,.xlsx,.csv"><span id="lVer">Choose or drop file</span></span></label>
+    <label>Month<select id="month"></select></label>
+    <label>Count each verification by<select id="mode"><option value="team">Verifier's team (team export)</option><option value="area">Work area (Site – Level 1)</option></select></label>
+    <label>Completed counts<select id="unit"><option value="row">Each critical control checked</option><option value="form">Each verification form (ID)</option></select></label>
+    <label>Verifications per supervisor<input type="number" id="perSup" min="0" step="1" style="width:110px"></label>
+    <label>Yesterday's date<input type="date" id="yday" style="width:170px"></label>
+    <label>Table colours<select id="look"><option value="soft">Soft (recommended)</option><option value="excel">Original (Excel)</option><option value="palette">Your palette</option></select></label>
+    <label>Slide title<input type="text" id="title" style="width:160px"></label>
+  </div>
+</header>
+<main>
+  <div class="stage"><canvas id="slide" width="1920" height="1080" aria-label="Slide preview"></canvas></div>
+  <div class="row">
+    <button class="pri" id="bPng">Download PNG</button>
+    <button class="pri" id="bPptx">Download PowerPoint</button>
+    <button id="bCopy">Copy image</button>
+    <span class="note" id="stat"></span>
+  </div>
+  <div class="row note">
+    <span class="key"><span class="sw" style="background:var(--red)"></span>0%</span>
+    <span>Verification %: <span class="key"><span class="sw" style="background:var(--grn)"></span>100%</span><span class="key"><span class="sw" style="background:var(--pur)"></span>over 100%</span></span>
+    <span>Non-compliance %: <span class="key"><span class="sw" style="background:var(--grn)"></span>20–29%</span><span class="key"><span class="sw" style="background:var(--pur)"></span>30% and up</span></span>
+  </div>
+  <div class="grid">
+    <section class="card">
+      <h2>Departments</h2>
+      <p class="note">Planned is supervisors × verifications per supervisor unless you type your own number. Teams are the team names from the team export, and areas are the “Site – Level 1” values from the report, separated by commas.</p>
+      <div class="scroll"><table class="ed"><thead><tr><th>Department</th><th>Supervisors</th><th>Planned</th><th>Done</th><th>Teams (export)</th><th>Areas (Level 1)</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
+      <div class="row"><button id="bAdd">Add department</button><button id="bSup">Count supervisors from user list</button><button id="bBI">Use built-in team and user lists</button><button id="bReset">Reset to defaults</button></div>
+      <details><summary>Paste supervisor counts</summary>
+        <p class="note">One department per line: name, supervisors, and optionally planned. Tabs (copied from Excel), commas or semicolons all work. Unknown names are added as new departments.</p>
+        <textarea id="paste" rows="6" style="width:100%" placeholder="Camp	6&#10;Environment	4	45"></textarea>
+        <div class="row"><button id="bPaste">Apply</button></div>
+      </details>
+      <div id="unused"></div>
+    </section>
+    <section class="card">
+      <h2>Check the counting</h2>
+      <p class="note">Your choices are saved in this browser automatically. To keep them safe or use them on another computer, save a settings file and load it there.</p>
+      <div class="row"><button id="bSaveSet">Save settings file</button><button id="bLoadSet">Load settings file</button><input type="file" id="fSet" accept=".json" style="display:none"><span class="note" id="setNote"></span></div>
+      <div id="issues" class="iss"><p class="note">Load the verification report to see which verifications could not be matched to a department.</p></div>
+    </section>
+  </div>
+  <section class="card" style="margin-top:20px">
+    <h2>Users and their departments</h2>
+    <p class="note">From the user list. Each person counts for the department of their team. Pick another department to move them, or “Don't count” to leave them out. People with no team in the list are skipped. Your changes are kept in this browser.</p>
+    <div class="row"><input type="text" id="uq" placeholder="Search name or team" style="flex:1 1 220px" aria-label="Search users">
+      <select id="uf" aria-label="Show"><option value="all">Everyone</option><option value="ver">With verifications this month</option><option value="multi">In more than one department</option><option value="none">Team not on the slide</option><option value="chg">Changed by you</option></select>
+      <span class="note" id="ucount"></span></div>
+    <div class="scroll" style="max-height:560px;overflow:auto"><table class="ed"><thead><tr><th>Name</th><th>Role</th><th>Team(s) in the list</th><th>Counts for</th><th>Verif. this month</th></tr></thead><tbody id="ub"><tr><td colspan="5" class="note">Load the user list to see everyone here.</td></tr></tbody></table></div>
+  </section>
+</main>
+<div id="toast" role="status"></div>
+<script type="application/json" id="builtin">{"teams":{"Tasiast Contractors":["Ossou Stephane CNA","Penda Mbodj","HSE ORICA","Leghniya moulay","QHSE CNA","Fatima Saleck CNA","HSE Optorg","Wartsila O&M","HSE Mepsi","Khaled Chalbi CNA","HSE BISTP","Malick Fall","Daouda Diallo CNA","Maurice Sarr CNA","Chiekh Hamady Optorg","Abdulsalam Alrawafi CNA","Abdelkader Saidy","Mohamed BASHAR Optorg","Michal SMT","HSE Eximo","Sidi Mohamed Habib","Mor Fall","Ycoub El-Moctar","Sospeter Lugembe Eximo","EMHAN HSE","HSE World Service Mauritania","HSE Azima","Donald Kofi Eximo","Phillip Chugg","Karim Abdelsalem Optorg","Wartsila Management","Mohamedou Hamaden Optorg","Sidibrahim HSE LAMAS","HSE Sea Engineering","Ronald Mwamba MTS","Jaco Dutoit SMT","Mariem Bezeid LAMAS","HSE ECTP","Idoumou Saadna"],"Camp":["Moctar Salem Lab","Ahmed Chreiv","amadou gueye","Khalifa Sy","Mohamed Lemine","djibril salif cisse","Olga Stepanova"],"CI":[],"Confined Space group-Tas":["Abdelmoumen Ahmed","jenge Engelbrecht","Ousseynou M'Bodj","Abdellahi Abdellahi","Boushab Boushab","MohamedSalem Soueilem","Eyahi Elmoueyed","Johannes Anderson","Alfred Effisah"],"Environment":["Sidi Abdoullah Ethman","ely bougleida","MedElMoustapha AhmedVall","YayaHammady Ba","Fodie Diawara","Sidi Jid","Mohamedou Sidi Mohamed","ahmedmahmoud sidi","SyOumar Souleymane","Abdoul Alassane Sy"],"GM":["Joshua Salo","Joseph Kemp","Jaylem Manhas"],"Health and Safety":["Bouh Sleiman","Mariam Gaye","Hennoune Abdelmjid","Hamza Mohamed Lemine","Nemine Nemine","Khalihine Aly Ahmed","Abdelmoumen Ahmed","jenge Engelbrecht","Lekhlive Dahmed","Abdellahi Abdellahi","Ahmed Mbokhoukha","Mariem Rajel","Sidi Mohamed Habib","SidiMohamedMohamedVall lMohamedVall","MoulayeElHacen MoulayeDriss","Boushab Boushab","MohamedSalem Soueilem","Lekhel Barcka","Eyahi Elmoueyed","MedElHaiba AbdelAziz","Eboubecrine ElHadramy","Caleb Trease"],"HR":["mohamed abdallahi hacen","Abdellahi Minaya","oumar ahmedsalem","elhacen alaly","Seyni Ducros","yahya Ebnou","Lefghir MohamedSalem","Thierno Thiam","chbihna benane"],"IT":["Yacoub Salem","Saleck Ahmedou","Mohamed Ahid Mohamed","Bounena CheikhMohamedFadel","Amadou Dia"],"LAMAS":[],"Lifting Operations CRM Group":["Joshua Salo","Nemine Nemine","youssoupha abdoulayegueye","Ahmed Salem Deyine","ElyMohamedSalem ElyHadad","Caleb Trease","Jaylem Manhas","Cheikh Bouh"],"Mining":["Abdelaziz Med Vall","Elbekaye Sedigh","elghoutoub mohamedkoum","Elhassan Cheiguer","Rusty ODell","abou elhajngaide","Hamidou Diack","mohamed Elkhaire","SidiMohamed MHeimidi","mohamed deda","Haiba Malainine","Djiby Amadou Sow","Mohamed Ahmed Bazeid","Selmena Alioune","Ahmed Hmeida","Hamdi Ahmed","Cheikh Dbeyhi","Baba Herim","mhamed chein","Kenneth Akahoho","Yero Dia","abdarrahmane mohamedlemine","Abderrahmane Edahi","Mohamed Yeslem","Aboubacar Dioum","Mohamed AbdelKader","Sidi Mohamed Abeid","Mohamed yeslem Bih Izid","Hacen Diallo","sidi ould brahim","Abdelaziz Talla","Dahi Abdellahi","Lucas Reis","Ahlam Chah","elbane moctar","brahimghaly elbechir","Moulaye Ahmed Hamoudy","Gallo Diallo","moulaye Ely","toumbo mohamedelbechir","Chighaly Mohamed","brahimghaly henane","Ahmedvall Khlil"],"Mobile Maintenance":["Selame Talhate","Amadou Djigo","Tidiane Diarra","Mohamed Fall","Mohamed Mahmoud Sneiba","Amadou Ba","Oumar Sy","Moussa Djigo","AbdelKader Kane","Hamoud Maouloud","Mohamed Aly Abdelkader","Mangane Abou Mangane","Ndiaye Amadou","Mohamed Habiboullah Imijine","Hamda Moussa","Soriba Camara","sidena meima","ElySalem Haibe","Alioune Ba","Mansour Siley","Ahmed Bousbai","Mohamed Sad Varah","Tajidine Ghadarou","Vladimir Shepel","Dioulde Sarr","Mohamed Yahya Elbar","Eliyil Mohamed Abdellahi","Issa Fall","Taher Amerina","Alioun Meimoun","Cheikh Dendou","Abdellahi Sid Brahim","Abdel Azize Diop","Saidou Dieng","Aboubeckry Sy","Alioune Moussa Eid","Mamadou Sadio Niang","Sidi Mohamed Sidi Mohamed","William Macdonald","Saidou NDongo","Baham Mohamed Laghdaf","Sidi Mohamed Hemah","Brahim Dieng","Cherif Ahmed Ichemkhou","Sidi Moulay Zeine","ElGhassem Kneita","Brahim Vall","Alioun Misselweck","Mohamed Matta","Oumar Thiam","Elhadj Sy","Djibi Sow","Joe Rotter","Yero Thiam","Jack Hendrickson","Samba Gaye","Alpha Birane Ball","Sada Ousmane Diallo","Pape Boubou Thiam"],"Power Generation":["Vadel Mohameden","Mohamed Elkhou","Alioun Mohamedy","ElHacen Bouhoubeiny","mouamar elmokhtar","FATY Hamady","Yacoub Varajou","El Bou Oubeid","Jeddou AhmedLevram","Mohamed Abdellahi Lasvar","AhmedMahmoud ElemineVall","Nathaniel Inglis","Zeinabou Breihmatt","MohamedSaleck Heyine","Yahya N'Diaye","cheikh elghadhi"],"Process":["mamadoudiammoctar diallo","MohamedMahmoud MohamedSalem","Saviya Cheiffa","Yahya Ngaide","Mohamed Fall","Boubou Sow","ould ehelsidibrahim","karim diabira","edditeyeb amreine","Shepherd katena","mariemsehla cheikhsaadbouh","Mbodj Assane","Abdellahi Bah","Mohamed Habiboullah Imijine","Dialagui LoMamadou","youssoupha abdoulayegueye","moussa souleymanesy","abdel ntaghry","ahmedouna ouldelmahjoub","Adel BenFatma","mamadou khalidoudiop","FallyMassamba Thieye","boubakar bouka","Ousseynou M'Bodj","moulayeahmed mbareck","ndey dahi","ElyCheikh Hachem","mohamedabderrahmane dembasall","melainine ahmeddeyna","ahmed ahmedouvall","djibrilwade ba","brahim mohamed babou","sidiahmed Maleck","abdellahi soueilem","mohamedlemine bamba","Cherif Sweidena","sambamalick ba","Brian Brian.MWright","ismail diop","DameYare Fall","Ramla Memady","mohamed ahmed","Melky Maruba","Maxwell Toffah","ramadan demba","Brahim Ahmed Heibatt","Mohamedlemine Madick","Dieng Harouna","cheikh teyib","Alioun Coulibaly","ely cheikhmoussa","Cheikh Elkhadar","CheikhSaadBouh Bah","yerim diop","alioune sow","elemine sidibe","Woppa Diop","mohamed hankouche","Abdellahi Salem","Touhana Sidiahmed","Abderahmane Sidi Mohamed","Laereibiya Moulay","mohamedsalem mohamedkarachi","Johannes Anderson","fatma varwa","Willem Erasmus","tahirouamadou dia","Ahmed Faisal","MohamedSalem Soule","Mariem Haballa","ndiaye kane","cheikh Ba","Femi Awobiyi","Alfred Effisah"],"Process Electrical":["Sidi Ahmed Sidi Ahmed","Abdellahi Bah","DameYare Fall","cheikh teyib","Touhana Sidiahmed","Willem Erasmus","Mariem Haballa"],"Project":["Amy Hmeida","Thierno Ndaw","Mohamed Abeidy","Aboubacr Elvadel","SidiMohamed Lehbib","Evan DeWitt","Mohamed Ahmed Darja","Sidi Yeghle","Abou Konate","Zouiten Amenallah","Abdellahi Limam","Mohamed Lemine Horma","Sidi Mohamed Oumar"],"SCM":["Bakhitzhan Baiteliov","ElMoustapha MamadouGaye","Abdaty Ahmed Salem","Luc Gauthier","Gawssou Toure","Amadou Dieng"],"Security":["Amadou Lam","MSP MSP","Abdellahi souedatt","Souleymane Dieng","Abou Ndiaye","Celestino deabreu","Bento Fernandes","Mamadou Toumbou","Mamadou AliouneSall","ElyCheikh CheikhMohamedFadel","soc coordinators","Boubacar Keita","wague diarra","Ndiouck Ishagh","Cheikh Tidjane Sy","eby saleh","Abderrahim. Ba","Moulaye Sfitt","Moctar Adama Ba","BrahimAhmed Ndiak","MohamedMourad Baouba","Cheikh Moulaye ElHacen","AmarVall Maouloud","Mohamed ElbouElMamoune","cheikh keletigui Diakite","Bocar ndiaye","Madiop Diop","abdelaziz mohamedou","Abdoul Ba"],"SENISA":["MedAbdallahi Oumar","khaled hadwani","cheikhnaji henoun","Mawa ElAghib","DameMoctar Dieng"],"SITE ELECTRICAL-LAMAS":["Mor Fall","Mariem Bezeid","Abderahmane Sidi Mohamed","Isaac Crankson","Idoumou Saadna"],"Support Services":["Ibrahima Anne","Lenad Tachefine","Moctar Salem Lab","khouna ndeyane","alioune lamine mbodj","Ahmed Salem Deyine","Mohamed Khouna","Abderrahmane Sarr","Mohamed Didi","Fatimetou Yewgat","Oumar Aly Ndaw","sidya ahmedsalem","Ainina ElMeki","Alioune Teyeb","Khouna Mohamed Khouna","Mohamed Lemine Mohamed","Boubacar Thiam","MohamedLemine Chineidher","ElyMohamedSalem ElyHadad","abdellahi ahmedzeine","Abdellahi Senni","Chrif Chrif","mohamed safra","Cheikh Bouh","cheikh boubacar","Yacoub Boubacarfall"],"Tas-Contractor":[],"Tasiast Aerodrome":["Cheikh Mohamed","Ahmed Mohamed Lemine","Percy Cuscaden","Mohamedou MohamedAbdellah"],"Team Hamza":["Mariam Gaye","jenge Engelbrecht","Sidi Mohamed Habib","HSE MSA.LAB","yerim diop","mohamed hankouche","Amadou Dieng","ndiaye kane"],"Tech-Services":["Hamza Ely","Andrew Borschneck","zeidane ahmed vall","viacheslav urmazov","hdeid mahmoud","Sidi Ahmed Sidi Ahmed","Mahfoudh Telmoud","Jaavar Elmaaly","Ahmedou Mohamdou Elkhehle","mohamed ahmed lebatt","mohamedsalem abdellahi","mohamedou mohamed mahmoud","Binta Dia","Ryan Betts","Elhadi Ahmed Elhadi","Sofiane Debagha","Slama Lafdhal","Sidahmed elmoustaph","Lauren Shyluk","Ahmed Taleb Zeidan","Mohamed Hamoume","mohamed ould brahimouldahmed","Brahim CTourad MedMahmoud","Elkhalifa Lemghalaf","Brahim Mahmoud Elhafedh","Yakhouba Tandia","Hamady Ndiankou Ndiaye","Mohamed Hemed","isselmou mohamed","Ahmed ould Mohamed Lemine","cheikh ba 2","izidbih valy","Daniela Almeida","Jela mohamedmeyara","Phillip Chugg","Senny Elhafedh","CheikhTijane Ndiaye","Elloulah Choumad","Babe MohamedSidi","Elmamy Etangy","Kirk Klassen","Cheikh Nema Hamady","abdoulaye boubou niang","oumar Ba","Abdellahi ElBambary","Wawa Ahmed","samba aly diorbo","Nezar Beyatt"],"Training":["Amadou.Sao Sao","Bass Bass","Ismail Makram","Ridha Kardous","Jiyid Mohamed Ahmed","MohamedLemine Boubacar Fane","Isselmou AhmedDarja","Zoubeir Chaabani","CheikhElMamy Noueighidh","Abdesslam YaliSen","Saidou Dia","Malick Ndiath","Demba Yali Ba"]},"users":[["abdarrahmane mohamedlemine",["Mining"],"Supervisor","ACTIVE"],["Abdaty Ahmed Salem",["SCM"],"Manager","ACTIVE"],["Abdel Azize Diop",["Mobile Maintenance"],"Supervisor","ACTIVE"],["abdel ntaghry",["Process"],"Supervisor","ACTIVE"],["Abdelaziz Med Vall",["Mining"],"Supervisor","ACTIVE"],["abdelaziz mohamedou",["Security"],"Manager","ACTIVE"],["AbdelKader Kane",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Abdelkader Saidy",["Tasiast Contractors"],"Supervisor","ACTIVE"],["Abdellahi Abdellahi",["Health and Safety"],"Manager","ACTIVE"],["abdellahi ahmedzeine",["Support Services"],"Supervisor","ACTIVE"],["Abdellahi Bah",["Process"],"Manager","ACTIVE"],["Abdellahi ElBambary",["Tech-Services"],"Supervisor","ACTIVE"],["Abdellahi Limam",["Project"],"Supervisor","ACTIVE"],["abdellahi minaya",["HR"],"Manager","ACTIVE"],["Abdellahi Salem",["Process"],"Supervisor","ACTIVE"],["Abdellahi Senni",["Support Services"],"Supervisor","ACTIVE"],["Abdellahi Sid Brahim",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Abdellahi souedatt",["Security"],"Supervisor","ACTIVE"],["abdellahi soueilem",["Process"],"Supervisor","ACTIVE"],["Abderahmane Sidi Mohamed",["Process","SITE ELECTRICAL-LAMAS"],"Supervisor","ACTIVE"],["Abderrahim. Ba",["Security"],"Supervisor","ACTIVE"],["Abderrahmane Edahi",["Mining"],"Manager","ACTIVE"],["Abderrahmane Sarr",["Support Services"],"Supervisor","ACTIVE"],["Abdesslam YaliSen",["Training"],"Supervisor","ACTIVE"],["Abdoul Alassane Sy",["Environment"],"Supervisor","ACTIVE"],["Abdoul Ba",["Security"],"Supervisor","ACTIVE"],["Abdoulaye Alassane Boye",["Mobile Maintenance"],"Supervisor","ACTIVE"],["abdoulaye boubou niang",["Tech-Services"],"Supervisor","ACTIVE"],["Abdulsalam Alrawafi CNA",["Tasiast Contractors"],"Supervisor","ACTIVE"],["abou elhajngaide",["Mining"],"Supervisor","ACTIVE"],["Abou Konate",["Project"],"Supervisor","ACTIVE"],["Abou Ndiaye",["Security"],"Supervisor","ACTIVE"],["Aboubacar Dioum",["Mining"],"Supervisor","ACTIVE"],["Aboubacr Elvadel",["Project"],"Supervisor","ACTIVE"],["Aboubeckry Sy",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Adama Kone",["SCM"],"Supervisor","ACTIVE"],["Adel BenFatma",["Process"],"Supervisor","ACTIVE"],["Ahlam Chah",["Mining"],"Supervisor","ACTIVE"],["ahmed ahmedouvall",["Process"],"Supervisor","ACTIVE"],["Ahmed Bousbai",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Ahmed Chreiv",["Camp"],"Supervisor","ACTIVE"],["ahmed faisal",["Process"],"Manager","ACTIVE"],["Ahmed Hmeida",["Mining"],"Supervisor","ACTIVE"],["Ahmed Mbokhoukha",["Health and Safety"],"Manager","ACTIVE"],["Ahmed Mohamed Lemine",["Tasiast Aerodrome"],"Supervisor","ACTIVE"],["Ahmed ould Mohamed Lemine",["Tech-Services"],"Supervisor","ACTIVE"],["Ahmed Salem Deyine",["Lifting Operations CRM Group","Support Services"],"Manager","ACTIVE"],["Ahmed Taleb Zeidan",["Tech-Services"],"Supervisor","ACTIVE"],["AhmedMahmoud ElemineVall",["Power Generation"],"Supervisor","ACTIVE"],["ahmedmahmoud sidi",["Environment"],"Supervisor","ACTIVE"],["Ahmedou Mohamdou Elkhehle",["Tech-Services"],"Supervisor","ACTIVE"],["ahmedouna ouldelmahjoub",["Process"],"Supervisor","ACTIVE"],["Ahmedvall Khlil",["Mining"],"Supervisor","ACTIVE"],["Ainina ElMeki",["Support Services"],"Supervisor","ACTIVE"],["Alfred Effisah",["Process"],"Supervisor","ACTIVE"],["Alioun Coulibaly",["Process"],"Supervisor","ACTIVE"],["Alioun Meimoun",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Alioun Misselweck",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Alioun Mohamedy",["Power Generation"],"Manager","ACTIVE"],["Alioune Ba",["Mobile Maintenance"],"Supervisor","ACTIVE"],["alioune lamine mbodj",["Support Services"],"Supervisor","ACTIVE"],["Alioune Moussa Eid",["Mobile Maintenance"],"Supervisor","ACTIVE"],["alioune sow",["Process"],"Supervisor","ACTIVE"],["Alioune Teyeb",["Support Services"],"Supervisor","ACTIVE"],["Alpha Birane Ball",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Amadou Ba",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Amadou Dia",["IT"],"Supervisor","ACTIVE"],["Amadou Dieng",["SCM","Team Hamza"],"Manager","ACTIVE"],["Amadou Djigo",["Mobile Maintenance"],"Manager","ACTIVE"],["amadou gueye",["Camp"],"Supervisor","ACTIVE"],["Amadou Lam",["Security"],"Supervisor","ACTIVE"],["Amadou.Sao Sao",["Training"],"Supervisor","ACTIVE"],["AmarVall Maouloud",["Security"],"Supervisor","ACTIVE"],["Amine Mbeirick",["SCM"],"Supervisor","ACTIVE"],["Amy Hmeida",["Project"],"Supervisor","ACTIVE"],["Andrew Borschneck",["Tech-Services"],"Manager","ACTIVE"],["Baba Herim",["Mining"],"Supervisor","ACTIVE"],["Babe MohamedSidi",["Tech-Services"],"Supervisor","ACTIVE"],["Baham Mohamed Laghdaf",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Bakhitzhan Baiteliov",["SCM"],"Manager","ACTIVE"],["Bento Fernandes",["Security"],"Supervisor","ACTIVE"],["Binta Dia",["Tech-Services"],"Supervisor","ACTIVE"],["Bocar ndiaye",["Security"],"Supervisor","ACTIVE"],["Boubacar Keita",["Security"],"Supervisor","ACTIVE"],["Boubacar Thiam",["Support Services"],"Supervisor","ACTIVE"],["boubakar bouka",["Process"],"Supervisor","ACTIVE"],["Boubou Sow",["Process"],"Supervisor","ACTIVE"],["Bouh Sleiman",["Health and Safety"],"Manager","ACTIVE"],["Bounena CheikhMohamedFadel",["IT"],"Supervisor","ACTIVE"],["Brahim Ahmed Heibatt",["Process"],"Supervisor","ACTIVE"],["Brahim CTourad MedMahmoud",["Tech-Services"],"Supervisor","ACTIVE"],["Brahim Dieng",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Brahim Mahmoud Elhafedh",["Tech-Services"],"Supervisor","ACTIVE"],["brahim mohamed babou",["Process"],"Supervisor","ACTIVE"],["Brahim Vall",["Mobile Maintenance"],"Manager","ACTIVE"],["BrahimAhmed Ndiak",["Security"],"Supervisor","ACTIVE"],["brahimghaly elbechir",["Mining"],"Supervisor","ACTIVE"],["brahimghaly henane",["Mining"],"Supervisor","ACTIVE"],["Brian Brian.MWright",["Process"],"Supervisor","ACTIVE"],["Caleb Trease",["Health and Safety","Lifting Operations CRM Group"],"Manager","ACTIVE"],["Celestino deabreu",["Security"],"Supervisor","ACTIVE"],["chbihna benane",["HR"],"Supervisor","ACTIVE"],["cheikh Ba",["Process"],"Supervisor","ACTIVE"],["cheikh ba 2",["Tech-Services"],"Supervisor","ACTIVE"],["cheikh boubacar",["Support Services"],"Supervisor","ACTIVE"],["Cheikh Bouh",["Lifting Operations CRM Group","Support Services"],"Manager","ACTIVE"],["Cheikh Dbeyhi",["Mining"],"Supervisor","ACTIVE"],["Cheikh Dendou",["Mobile Maintenance"],"Supervisor","ACTIVE"],["cheikh elghadhi",["Power Generation"],"Supervisor","ACTIVE"],["Cheikh Elkhadar",["Process"],"Supervisor","ACTIVE"],["cheikh keletigui Diakite",["Security"],"Supervisor","ACTIVE"],["Cheikh Mohamed",["Tasiast Aerodrome"],"Supervisor","ACTIVE"],["Cheikh Moulaye ElHacen",["Security"],"Supervisor","ACTIVE"],["Cheikh Nema Hamady",["Tech-Services"],"Supervisor","ACTIVE"],["cheikh teyib",["Process"],"Supervisor","ACTIVE"],["Cheikh Tidjane Sy",["Security"],"Supervisor","ACTIVE"],["CheikhElMamy Noueighidh",["Training"],"Supervisor","ACTIVE"],["cheikhnaji henoun",["SENISA"],"Supervisor","ACTIVE"],["CheikhSaadBouh Bah",["Process"],"Supervisor","ACTIVE"],["CheikhTijane Ndiaye",["Tech-Services"],"Supervisor","ACTIVE"],["Cherif Ahmed Ichemkhou",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Cherif Sweidena",["Process"],"Manager","ACTIVE"],["Chiekh Hamady Optorg",["Tasiast Contractors"],"Supervisor","ACTIVE"],["Chighaly Mohamed",["Mining"],"Supervisor","ACTIVE"],["Chrif Chrif",["Support Services"],"Supervisor","ACTIVE"],["Dahi Abdellahi",["Mining"],"Supervisor","ACTIVE"],["DameMoctar Dieng",["SENISA"],"Supervisor","ACTIVE"],["DameYare Fall",["Process"],"Supervisor","ACTIVE"],["Daniela Almeida",["Tech-Services"],"Supervisor","ACTIVE"],["Daouda Diallo CNA",["Tasiast Contractors"],"Supervisor","ACTIVE"],["Deidi ChaviiKharchi",["SCM"],"Supervisor","ACTIVE"],["Demba Yali Ba",["Training"],"Supervisor","ACTIVE"],["Dialagui LoMamadou",["Process"],"Supervisor","ACTIVE"],["Dieng Harouna",["Process"],"Supervisor","ACTIVE"],["Dioulde Sarr",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Djibi Sow",["Mobile Maintenance"],"Supervisor","ACTIVE"],["djibril salif cisse",["Camp"],"Supervisor","ACTIVE"],["djibrilwade ba",["Process"],"Supervisor","ACTIVE"],["Djiby Amadou Sow",["Mining"],"Supervisor","ACTIVE"],["Donald Kofi Eximo",["Tasiast Contractors"],"Supervisor","ACTIVE"],["Eboubecrine ElHadramy",["Health and Safety"],"Manager","ACTIVE"],["eby saleh",["Security"],"Supervisor","ACTIVE"],["edditeyeb amreine",["Process"],"Supervisor","ACTIVE"],["El Bou Oubeid",["Power Generation"],"Supervisor","ACTIVE"],["elbane moctar",["Mining"],"Supervisor","ACTIVE"],["Elbekaye Sedigh",["Mining"],"Supervisor","ACTIVE"],["elemine sidibe",["Process"],"Supervisor","ACTIVE"],["ElGhassem Kneita",["Mobile Maintenance"],"Supervisor","ACTIVE"],["elghoutoub mohamedkoum",["Mining"],"Supervisor","ACTIVE"],["elhacen alaly",["HR"],"Supervisor","ACTIVE"],["ElHacen Bouhoubeiny",["Power Generation"],"Supervisor","ACTIVE"],["Elhadj Sy",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Elhassan Cheiguer",["Mining"],"Supervisor","ACTIVE"],["Eliyil Mohamed Abdellahi",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Elkhalifa Lemghalaf",["Tech-Services"],"Supervisor","ACTIVE"],["ElKoutoub OuldAhmedMohamed",["SCM"],"Supervisor","ACTIVE"],["Elloulah Choumad",["Tech-Services"],"Supervisor","ACTIVE"],["ElMoustapha MamadouGaye",["SCM"],"Supervisor","ACTIVE"],["ely bougleida",["Environment"],"Supervisor","ACTIVE"],["ely cheikhmoussa",["Process"],"Supervisor","ACTIVE"],["ElyCheikh CheikhMohamedFadel",["Security"],"Supervisor","ACTIVE"],["ElyCheikh Hachem",["Process"],"Manager","ACTIVE"],["ElyMohamedSalem ElyHadad",["Lifting Operations CRM Group","Support Services"],"Manager","ACTIVE"],["ElySalem Haibe",["Mobile Maintenance"],"Supervisor","ACTIVE"],["EMHAN HSE",["Tasiast Contractors"],"Supervisor","ACTIVE"],["Evan DeWitt",["Project"],"Manager","ACTIVE"],["Eyahi Elmoueyed",["Health and Safety"],"Manager","ACTIVE"],["FallyMassamba Thieye",["Process"],"Supervisor","ACTIVE"],["Fatima Saleck CNA",["Tasiast Contractors"],"Supervisor","ACTIVE"],["Fatimetou Yewgat",["Support Services"],"Manager","ACTIVE"],["fatma varwa",["Process"],"Supervisor","ACTIVE"],["Femi Awobiyi",["Process"],"Supervisor","ACTIVE"],["Fodie Diawara",["Environment"],"Supervisor","ACTIVE"],["Frederic Loubert",["Mining"],"Supervisor","ACTIVE"],["Gallo Diallo",["Mining"],"Supervisor","ACTIVE"],["Gawssou Toure",["SCM"],"Supervisor","ACTIVE"],["Hacen Diallo",["Mining"],"Supervisor","ACTIVE"],["Haiba Malainine",["Mining"],"Manager","ACTIVE"],["Hamady Ndiankou Ndiaye",["Tech-Services"],"Supervisor","ACTIVE"],["Hamda Moussa",["Mobile Maintenance"],"Manager","ACTIVE"],["Hamdi Ahmed",["Mining"],"Supervisor","ACTIVE"],["Hamidou Diack",["Mining"],"Supervisor","ACTIVE"],["Hamoud Maouloud",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Hamza Ely",["Tech-Services"],"Supervisor","ACTIVE"],["Hamza Mohamed Lemine",["Health and Safety"],"Manager","ACTIVE"],["hdeid mahmoud",["Tech-Services"],"Supervisor","ACTIVE"],["Hennoune Abdelmjid",["Health and Safety"],"Supervisor","ACTIVE"],["HSE Azima",["Tasiast Contractors"],"Supervisor","ACTIVE"],["HSE BISTP",["Tasiast Contractors"],"Supervisor","ACTIVE"],["HSE ECTP",["Tasiast Contractors"],"Supervisor","ACTIVE"],["HSE Eximo",["Tasiast Contractors"],"Supervisor","ACTIVE"],["HSE Mepsi",["Tasiast Contractors"],"Supervisor","ACTIVE"],["HSE MSA.LAB",["Team Hamza"],"Supervisor","ACTIVE"],["HSE Optorg",["Tasiast Contractors"],"Supervisor","ACTIVE"],["HSE ORICA",["Tasiast Contractors"],"Supervisor","ACTIVE"],["HSE Sea Engineering",["Tasiast Contractors"],"Supervisor","ACTIVE"],["HSE World Service Mauritania",["Tasiast Contractors"],"Supervisor","ACTIVE"],["Ibrahima Anne",["Support Services"],"Supervisor","ACTIVE"],["Isaac Crankson",["SITE ELECTRICAL-LAMAS"],"Supervisor","ACTIVE"],["ismail diop",["Process"],"Supervisor","ACTIVE"],["Ismail Makram",["Training"],"Supervisor","ACTIVE"],["Issa Fall",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Isselmou AhmedDarja",["Training"],"Manager","ACTIVE"],["isselmou mohamed",["Tech-Services"],"Supervisor","ACTIVE"],["izidbih valy",["Tech-Services"],"Supervisor","ACTIVE"],["Jaavar Elmaaly",["Tech-Services"],"Supervisor","ACTIVE"],["Jack Hendrickson",["Mobile Maintenance"],"Manager","ACTIVE"],["Jaco Dutoit SMT",["Tasiast Contractors"],"Supervisor","ACTIVE"],["Jaylem Manhas",["GM","Lifting Operations CRM Group"],"Manager","ACTIVE"],["Jeddou AhmedLevram",["Power Generation"],"Supervisor","ACTIVE"],["Jela mohamedmeyara",["Tech-Services"],"Supervisor","ACTIVE"],["jenge Engelbrecht",["Health and Safety","Team Hamza"],"Supervisor","ACTIVE"],["Jiyid Mohamed Ahmed",["Training"],"Supervisor","ACTIVE"],["Joe Rotter",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Johannes Anderson",["Process"],"Manager","ACTIVE"],["Joseph Kemp",["GM"],"Manager","ACTIVE"],["Joshua Salo",["GM","Lifting Operations CRM Group"],"Manager","ACTIVE"],["Karim Abdelsalem Optorg",["Tasiast Contractors"],"Supervisor","ACTIVE"],["karim diabira",["Process"],"Manager","ACTIVE"],["Kenneth Akahoho",["Mining"],"Supervisor","ACTIVE"],["Khaled Chalbi CNA",["Tasiast Contractors"],"Supervisor","ACTIVE"],["khaled hadwani",["SENISA"],"Supervisor","ACTIVE"],["Khalifa Sy",["Camp","Support Services"],"Manager","ACTIVE"],["Khalihine Aly Ahmed",["Health and Safety"],"Manager","ACTIVE"],["Khouna Mohamed Khouna",["Support Services"],"Supervisor","ACTIVE"],["khouna ndeyane",["Support Services"],"Supervisor","ACTIVE"],["Kirk Klassen",["Tech-Services"],"Manager","ACTIVE"],["Laereibiya Moulay",["Process"],"Supervisor","ACTIVE"],["Lauren Shyluk",["Tech-Services"],"Manager","ACTIVE"],["Lefghir MohamedSalem",["HR"],"Supervisor","ACTIVE"],["Leghniya moulay",["Tasiast Contractors"],"Supervisor","ACTIVE"],["Lekhel Barcka",["Health and Safety"],"Supervisor","ACTIVE"],["Lekhlive Dahmed",["Health and Safety"],"Manager","ACTIVE"],["Lenad Tachefine",["Support Services"],"Supervisor","ACTIVE"],["Luc Gauthier",["SCM"],"Manager","ACTIVE"],["Lucas Reis",["Mining"],"Manager","ACTIVE"],["Madiop Diop",["Security"],"Supervisor","ACTIVE"],["Mahfoudh Telmoud",["Tech-Services"],"Manager","ACTIVE"],["Malick Fall",["Tasiast Contractors"],"Supervisor","ACTIVE"],["Malick Ndiath",["Training"],"Supervisor","ACTIVE"],["Mamadou AliouneSall",["Security"],"Supervisor","ACTIVE"],["mamadou khalidoudiop",["Process"],"Supervisor","ACTIVE"],["Mamadou Sadio Niang",["Mobile Maintenance"],"Supervisor","ACTIVE"],["mamadou sy",["SCM"],"Supervisor","ACTIVE"],["Mamadou Toumbou",["Security"],"Supervisor","ACTIVE"],["mamadoudiammoctar diallo",["Process"],"Supervisor","ACTIVE"],["Mansour Siley",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Mariam Gaye",["Health and Safety","Team Hamza"],"Manager","ACTIVE"],["Mariem Bezeid",["SITE ELECTRICAL-LAMAS"],"Supervisor","ACTIVE"],["Mariem Bezeid LAMAS",["Tasiast Contractors"],"Supervisor","ACTIVE"],["Mariem Haballa",["Process"],"Supervisor","ACTIVE"],["Mariem Rajel",["Health and Safety"],"Manager","ACTIVE"],["mariemsehla cheikhsaadbouh",["Process"],"Supervisor","ACTIVE"],["Maurice Sarr CNA",["Tasiast Contractors"],"Supervisor","ACTIVE"],["Mawa ElAghib",["SENISA"],"Supervisor","ACTIVE"],["Maxwell Toffah",["Process"],"Manager","ACTIVE"],["Mbodj Assane",["Process"],"Manager","ACTIVE"],["MedAbdallahi Oumar",["SENISA"],"Supervisor","ACTIVE"],["MedElHaiba AbdelAziz",["Health and Safety"],"Manager","ACTIVE"],["MedElMoustapha AhmedVall",["Environment"],"Manager","ACTIVE"],["melainine ahmeddeyna",["Process"],"Supervisor","ACTIVE"],["Melky Maruba",["Process"],"Manager","ACTIVE"],["mhamed chein",["Mining"],"Supervisor","ACTIVE"],["Michal SMT",["Tasiast Contractors"],"Supervisor","ACTIVE"],["Moctar Adama Ba",["Security"],"Supervisor","ACTIVE"],["Moctar Salem Lab",["Camp","Support Services"],"Manager","ACTIVE"],["mohamed abdallahi hacen",["HR"],"Supervisor","ACTIVE"],["Mohamed AbdelKader",["Mining"],"Supervisor","ACTIVE"],["Mohamed Abdellahi Lasvar",["Power Generation"],"Supervisor","ACTIVE"],["Mohamed Abdellahi Oudaa",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Mohamed Abeidy",["Project"],"Supervisor","ACTIVE"],["Mohamed Ahid Mohamed",["IT"],"Supervisor","ACTIVE"],["mohamed ahmed",["Process"],"Supervisor","ACTIVE"],["Mohamed Ahmed Bazeid",["Mining"],"Supervisor","ACTIVE"],["Mohamed Ahmed Darja",["Project"],"Supervisor","ACTIVE"],["mohamed ahmed lebatt",["Tech-Services"],"Supervisor","ACTIVE"],["Mohamed Aly Abdelkader",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Mohamed BASHAR Optorg",["Tasiast Contractors"],"Supervisor","ACTIVE"],["mohamed deda",["Mining"],"Supervisor","ACTIVE"],["Mohamed Didi",["Support Services"],"Supervisor","ACTIVE"],["Mohamed ElbouElMamoune",["Security"],"Supervisor","ACTIVE"],["mohamed Elkhaire",["Mining"],"Supervisor","ACTIVE"],["Mohamed Elkhou",["Power Generation"],"Supervisor","ACTIVE"],["Mohamed Fall",["Process"],"Supervisor","ACTIVE"],["Mohamed Habiboullah Imijine",["Process"],"Supervisor","ACTIVE"],["Mohamed Hamoume",["Tech-Services"],"Supervisor","ACTIVE"],["mohamed hankouche",["Process","Team Hamza"],"Supervisor","ACTIVE"],["Mohamed Hemed",["Tech-Services"],"Supervisor","ACTIVE"],["Mohamed Khouna",["Support Services"],"Manager","ACTIVE"],["Mohamed Lemine",["Camp","Support Services"],"Manager","ACTIVE"],["Mohamed Lemine Horma",["Project"],"Manager","ACTIVE"],["Mohamed Lemine Mohamed",["Support Services"],"Manager","ACTIVE"],["Mohamed Mahmoud Sneiba",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Mohamed Matta",["Mobile Maintenance"],"Supervisor","ACTIVE"],["mohamed ould brahimouldahmed",["Tech-Services"],"Supervisor","ACTIVE"],["Mohamed Sad Varah",["Mobile Maintenance"],"Supervisor","ACTIVE"],["mohamed safra",["Support Services"],"Supervisor","ACTIVE"],["Mohamed Yahya Elbar",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Mohamed Yeslem",["Mining"],"Supervisor","ACTIVE"],["Mohamed yeslem Bih Izid",["Mining"],"Supervisor","ACTIVE"],["mohamedabderrahmane dembasall",["Process"],"Supervisor","ACTIVE"],["mohamedlemine bamba",["Process"],"Supervisor","ACTIVE"],["MohamedLemine Boubacar Fane",["Training"],"Supervisor","ACTIVE"],["mohamedlemine boutou",["SCM"],"Supervisor","ACTIVE"],["MohamedLemine Chineidher",["Support Services"],"Supervisor","ACTIVE"],["mohamedlemine dick",["Mining"],"Supervisor","ACTIVE"],["Mohamedlemine Madick",["Process"],"Supervisor","ACTIVE"],["MohamedMahmoud MohamedSalem",["Process"],"Supervisor","ACTIVE"],["MohamedMourad Baouba",["Security"],"Supervisor","ACTIVE"],["Mohamedou Hamaden Optorg",["Tasiast Contractors"],"Supervisor","ACTIVE"],["mohamedou mohamed mahmoud",["Tech-Services"],"Supervisor","ACTIVE"],["Mohamedou MohamedAbdellah",["Tasiast Aerodrome"],"Supervisor","ACTIVE"],["Mohamedou Sidi Mohamed",["Environment"],"Manager","ACTIVE"],["MohamedSaleck Heyine",["Power Generation"],"Supervisor","ACTIVE"],["mohamedsalem abdellahi",["Tech-Services"],"Supervisor","ACTIVE"],["mohamedsalem mohamedkarachi",["Process"],"Supervisor","ACTIVE"],["MohamedSalem Soueilem",["Health and Safety"],"Manager","ACTIVE"],["MohamedSalem Soule",["Process"],"Supervisor","ACTIVE"],["Mohammed HadjSaid",["SCM"],"Manager","ACTIVE"],["Mor Fall",["Tasiast Contractors","SITE ELECTRICAL-LAMAS"],"Supervisor","ACTIVE"],["mouamar elmokhtar",["Power Generation"],"Supervisor","ACTIVE"],["Moulaye Ahmed Hamoudy",["Mining"],"Manager","ACTIVE"],["moulaye Ely",["Mining"],"Supervisor","ACTIVE"],["Moulaye Sfitt",["Security"],"Manager","ACTIVE"],["moulayeahmed mbareck",["Process"],"Supervisor","ACTIVE"],["MoulayeElHacen MoulayeDriss",["Health and Safety"],"Supervisor","ACTIVE"],["Moussa Djigo",["Mobile Maintenance"],"Supervisor","ACTIVE"],["moussa souleymanesy",["Process"],"Supervisor","ACTIVE"],["MSP MSP",["Security"],"Supervisor","DISABLED"],["Nathaniel Inglis",["Power Generation"],"Manager","ACTIVE"],["ndey dahi",["Process"],"Supervisor","ACTIVE"],["Ndiaye Amadou",["Mobile Maintenance"],"Supervisor","ACTIVE"],["ndiaye kane",["Process","Team Hamza"],"Supervisor","ACTIVE"],["Ndiouck Ishagh",["Security"],"Supervisor","ACTIVE"],["Nemine Nemine",["Health and Safety","Lifting Operations CRM Group"],"Manager","ACTIVE"],["Nezar Beyatt",["Tech-Services"],"Manager","ACTIVE"],["Olga Stepanova",["Camp"],"Manager","ACTIVE"],["Ossou Stephane CNA",["Tasiast Contractors"],"Supervisor","ACTIVE"],["ould ehelsidibrahim",["Process"],"Supervisor","ACTIVE"],["oumar ahmedsalem",["HR"],"Supervisor","ACTIVE"],["Oumar Aly Ndaw",["Support Services"],"Supervisor","ACTIVE"],["oumar Ba",["Tech-Services"],"Supervisor","ACTIVE"],["Oumar Sy",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Oumar Thiam",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Ousseynou M'Bodj",["Process"],"Manager","ACTIVE"],["Pape Boubou Thiam",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Penda Mbodj",["Tasiast Contractors"],"Supervisor","ACTIVE"],["Percy Cuscaden",["Tasiast Aerodrome"],"Supervisor","ACTIVE"],["Philip De Weerdt",["Process"],"Manager","ACTIVE"],["Phillip Chugg",["Tasiast Contractors","Tech-Services"],"Supervisor","ACTIVE"],["QHSE CNA",["Tasiast Contractors"],"Supervisor","ACTIVE"],["ramadan demba",["Process"],"Supervisor","ACTIVE"],["Ramla Memady",["Process"],"Supervisor","ACTIVE"],["Ridha Kardous",["Training"],"Supervisor","ACTIVE"],["Ronald Mwamba MTS",["Tasiast Contractors"],"Supervisor","ACTIVE"],["Rusty ODell",["Mining"],"Manager","ACTIVE"],["Ryan Betts",["Tech-Services"],"Supervisor","ACTIVE"],["Sada Ousmane Diallo",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Saidou Dia",["Training"],"Supervisor","ACTIVE"],["Saidou Dieng",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Saidou NDongo",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Saleck Ahmedou",["IT"],"Manager","ACTIVE"],["samba aly diorbo",["Tech-Services"],"Supervisor","ACTIVE"],["Samba Gaye",["Mobile Maintenance"],"Supervisor","ACTIVE"],["sambamalick ba",["Process"],"Supervisor","ACTIVE"],["Saviya Cheiffa",["Process"],"Supervisor","ACTIVE"],["Selame Talhate",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Selmena Alioune",["Mining"],"Supervisor","ACTIVE"],["Senny Elhafedh",["Tech-Services"],"Manager","ACTIVE"],["Seyni Ducros",["HR"],"Manager","ACTIVE"],["Shepherd katena",["Process"],"Supervisor","ACTIVE"],["Sidahmed elmoustaph",["Tech-Services"],"Supervisor","ACTIVE"],["SidAhmed Guewad",["Mining"],"Supervisor","ACTIVE"],["sidena meima",["Process"],"Supervisor","ACTIVE"],["Sidi Abdoullah Ethman",["Environment"],"Supervisor","ACTIVE"],["Sidi Jid",["Environment"],"Manager","ACTIVE"],["Sidi Mohamed Abeid",["Mining"],"Supervisor","ACTIVE"],["Sidi Mohamed Habib",["Tasiast Contractors","Health and Safety","Team Hamza"],"Supervisor","ACTIVE"],["Sidi Mohamed Hemah",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Sidi Mohamed Oumar",["Project"],"Supervisor","ACTIVE"],["Sidi Mohamed Sidi Mohamed",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Sidi Moulay Zeine",["Mobile Maintenance"],"Supervisor","ACTIVE"],["sidi ould brahim",["Mining"],"Supervisor","ACTIVE"],["Sidi Yeghle",["Project"],"Supervisor","ACTIVE"],["sidiahmed Maleck",["Process"],"Supervisor","ACTIVE"],["sidiahmed ouldahmed",["Process"],"Supervisor","ACTIVE"],["Sidibrahim HSE LAMAS",["Tasiast Contractors"],"Supervisor","ACTIVE"],["SidiMohamed Lehbib",["Project"],"Supervisor","ACTIVE"],["SidiMohamed MHeimidi",["Mining"],"Supervisor","ACTIVE"],["SidiMohamedMohamedVall lMohamedVall",["Health and Safety"],"Manager","ACTIVE"],["sidya ahmedsalem",["Support Services"],"Supervisor","ACTIVE"],["Slama Lafdhal",["Tech-Services"],"Supervisor","ACTIVE"],["soc coordinators",["Security"],"Supervisor","ACTIVE"],["Sofiane Debagha",["Tech-Services"],"Manager","ACTIVE"],["Soriba Camara",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Sospeter Lugembe Eximo",["Tasiast Contractors"],"Supervisor","ACTIVE"],["Souleymane Dieng",["Security"],"Supervisor","ACTIVE"],["sy amadou tahirou",["SCM"],"Supervisor","ACTIVE"],["SyOumar Souleymane",["Environment"],"Manager","ACTIVE"],["Taher Amerina",["Mobile Maintenance"],"Supervisor","ACTIVE"],["tahirouamadou dia",["Process"],"Supervisor","ACTIVE"],["Tajidine Ghadarou",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Thierno Ndaw",["Project"],"Supervisor","ACTIVE"],["Thierno Thiam",["HR"],"Supervisor","ACTIVE"],["Tidiane Diarra",["Mobile Maintenance"],"Supervisor","ACTIVE"],["Touhana Sidiahmed",["Process"],"Supervisor","ACTIVE"],["toumbo mohamedelbechir",["Mining"],"Supervisor","ACTIVE"],["viacheslav urmazov",["Tech-Services"],"Supervisor","ACTIVE"],["Vladimir Shepel",["Mobile Maintenance"],"Manager","ACTIVE"],["wague diarra",["Security"],"Supervisor","ACTIVE"],["Wartsila Management",["Tasiast Contractors"],"Supervisor","ACTIVE"],["Wartsila O&M",["Tasiast Contractors"],"Supervisor","ACTIVE"],["Wawa Ahmed",["Tech-Services"],"Supervisor","ACTIVE"],["Willem Erasmus",["Process"],"Supervisor","ACTIVE"],["William Macdonald",["Mobile Maintenance"],"Manager","ACTIVE"],["Woppa Diop",["Process"],"Supervisor","ACTIVE"],["Yacoub Boubacarfall",["Support Services"],"Manager","ACTIVE"],["Yacoub Salem",["IT"],"Supervisor","ACTIVE"],["Yacoub Varajou",["Power Generation"],"Supervisor","ACTIVE"],["yahya Ebnou",["HR"],"Supervisor","ACTIVE"],["Yahya N'Diaye",["Power Generation"],"Supervisor","ACTIVE"],["Yahya Ngaide",["Process"],"Supervisor","ACTIVE"],["Yakhouba Tandia",["Tech-Services"],"Supervisor","ACTIVE"],["YayaHammady Ba",["Environment"],"Supervisor","ACTIVE"],["Ycoub El-Moctar",["Tasiast Contractors"],"Supervisor","ACTIVE"],["yerim diop",["Process","Team Hamza"],"Supervisor","ACTIVE"],["Yero Dia",["Mining"],"Supervisor","ACTIVE"],["Yero Thiam",["Mobile Maintenance"],"Supervisor","ACTIVE"],["youssoupha abdoulayegueye",["Lifting Operations CRM Group","Process"],"Supervisor","ACTIVE"],["zeidane ahmed vall",["Tech-Services"],"Supervisor","ACTIVE"],["Zeinabou Breihmatt",["Power Generation"],"Supervisor","DISABLED"],["Zoubeir Chaabani",["Training"],"Supervisor","ACTIVE"],["Zouiten Amenallah",["Project"],"Supervisor","ACTIVE"]],"uSkip":123}</script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="lib/pptxgen.bundle.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const NORM=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'');
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const MONL=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const DEF=[["Camp",6,"Camp",""],["Environment",4,"Environment","Environment"],["GM",2,"GM","General Management/Administration"],["Health & Safety",18,"Health and Safety",""],["HR",9,"HR","HR"],["IT",4,"IT",""],["Mining",41,"Mining","Mining"],["MEM",57,"Mobile Maintenance","MEM"],["Power Generation",16,"Power Generation","Power Generation, Electrical & Power Generation"],["Process",69,"Process","Process"],["Projects",12,"Project",""],["Supply Chain",6,"SCM","Supply Chain"],["Security",20,"Security","Security"],["Support Services",23,"Support Services","Support Services"],["Technical Services/Exploration",21,"Tech-Services","Tech-Services, Technical Services"],["Training",11,"Training","Training"]];
+const list=s=>String(s||'').split(',').map(x=>x.trim()).filter(Boolean);
+const defDepts=()=>DEF.map(([name,sup,t,a])=>({name,sup,planned:null,teams:list(t),areas:list(a)}));
+const KEY='crm-slide-v1';
+let S={depts:defDepts(),perSup:10,mode:'team',unit:'row',look:'soft',title:'CRM MTD',month:'',over:{},teams:null,ver:null,fTeam:'',fVer:''};
+try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j)S=Object.assign(S,j)}catch(e){}
+const BI_LABEL='Built in · 8 Dec 2026';
+function useBuiltin(force){let B;try{B=JSON.parse(document.getElementById('builtin').textContent)}catch(e){return}
+  if(force||!S.teams){S.teams=B.teams;S.fTeam=BI_LABEL}
+  if(force||!S.users){S.users=B.users.map(([name,teams,role,st])=>({name,teams,role,st}));S.uSkip=B.uSkip;S.fUsr=BI_LABEL}}
+useBuiltin(false);
+/* Confirmed by the user on 8 Dec 2026: three spelling matches; people with no team are left out. */
+{const conf={'Lucas Carvalho Reis':'Mining','Alioun Idriss Meimoun':'MEM','Zeinebou Breihmatt':'Power Generation'};
+ for(const[n,d]of Object.entries(conf)){const k='v:'+NORM(n);if(!(k in S.over))S.over[k]=d}
+ for(const n of['Mohamed Sidi Ahmedou','Abdoul Sarr','Ababacar Sow','Sidi Elbechir Msa Labs','Shawn Stevens','Jason Fletcher','Hse Betei','Cheikhna Ahmed Taleb','Abdelkader Hamadi','Zekeriya Mohamed Ebatt','Jamal Daouda','Mariem Breihmatt']){const k='v:'+NORM(n);if(!(k in S.over))S.over[k]=''}}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({...S,yday:''}))}catch(e){}};
+const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),3200)};
+
+/* ---------- file parsing ---------- */
+const readBook=f=>f.arrayBuffer().then(b=>XLSX.read(b,{type:'array',cellDates:true}));
+const rowsOf=wb=>XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
+const col=(row,...names)=>{const ks=Object.keys(row);for(const n of names){const k=ks.find(k=>NORM(k)===NORM(n));if(k)return k}return null};
+function dayKey(v){
+  const z=n=>String(n).padStart(2,'0');
+  if(v instanceof Date&&!isNaN(v))return v.getFullYear()+'-'+z(v.getMonth()+1)+'-'+z(v.getDate());
+  if(typeof v==='number'){const d=new Date(Math.round((v-25569)*864e5));return d.getUTCFullYear()+'-'+z(d.getUTCMonth()+1)+'-'+z(d.getUTCDate())}
+  const s=String(v);let m=s.match(/(\d{1,2})[\s-]+([A-Za-z]{3})[a-z]*[\s-]+(\d{4})/);
+  if(m){const i=MON.findIndex(x=>x.toLowerCase()===m[2].toLowerCase());if(i>=0)return m[3]+'-'+z(i+1)+'-'+z(m[1])}
+  m=s.match(/(\d{4})-(\d{2})-(\d{2})/);return m?m[1]+'-'+m[2]+'-'+m[3]:'';
+}
+const yDef=()=>{const d=new Date();d.setDate(d.getDate()-1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const yDay=()=>S.yday||yDef();
+const dLabel=k=>k?(+k.slice(8))+' '+MON[+k.slice(5,7)-1]:'';
+function monthKey(v){
+  if(v instanceof Date&&!isNaN(v))return v.getFullYear()+'-'+String(v.getMonth()+1).padStart(2,'0');
+  if(typeof v==='number'){const d=new Date(Math.round((v-25569)*864e5));return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')}
+  const s=String(v);let m=s.match(/(\d{1,2})[\s-]+([A-Za-z]{3})[a-z]*[\s-]+(\d{4})/);
+  if(m){const i=MON.findIndex(x=>x.toLowerCase()===m[2].toLowerCase());if(i>=0)return m[3]+'-'+String(i+1).padStart(2,'0')}
+  m=s.match(/(\d{4})-(\d{2})/);return m?m[1]+'-'+m[2]:'';
+}
+async function loadTeams(f){
+  const r=rowsOf(await readBook(f));if(!r.length)throw Error('The team file is empty.');
+  const kn=col(r[0],'name','team','team name'),km=col(r[0],'members','member');
+  if(!kn||!km)throw Error('Could not find “name” and “members” columns in the team file.');
+  const t={};for(const x of r){const n=String(x[kn]).trim();if(!n)continue;(t[n]=t[n]||[]).push(...list(x[km]))}
+  S.teams=t;S.fTeam=f.name;
+}
+async function loadUsers(f){
+  const r=rowsOf(await readBook(f));if(!r.length)throw Error('The user list is empty.');
+  const kf=col(r[0],'firstName'),kl=col(r[0],'lastName');
+  if(kf&&kl&&!col(r[0],'Team(s)','Teams','Team'))return mergeExport(r,f,kf,kl,col(r[0],'jobRoleCategory','Job Role'),col(r[0],'status'));
+  const kn=col(r[0],'User Name','Name'),kt=col(r[0],'Team(s)','Teams','Team'),kr=col(r[0],'Job Role','Role'),ks=col(r[0],'Status');
+  if(!kn||!kt)throw Error('Could not find “User Name” and “Team(s)” columns in the user list.');
+  const u=[];let skip=0;
+  for(const x of r){const name=String(x[kn]).trim();if(!name)continue;
+    const teams=String(x[kt]||'').split(';').map(t=>t.replace(/\s*\[[^\]]*\]\s*$/,'').trim()).filter(Boolean);
+    if(!teams.length){skip++;continue}
+    u.push({name,teams,role:kr?String(x[kr]).trim():'',st:ks?String(x[ks]).trim():''})}
+  S.users=u;S.fUsr=f.name;S.uSkip=skip;
+}
+/* Forwood ID user export: no team column. Refresh role and status, and add new people whose team is known from the team export. */
+function mergeExport(r,f,kf,kl,kr,ks){
+  const old=new Map((S.users||[]).map(u=>[NORM(u.name),u]));
+  const mem=new Map();for(const[t,ms]of Object.entries(S.teams||{}))for(const m of ms){const k=NORM(m);if(!mem.has(k))mem.set(k,[]);mem.get(k).push(t)}
+  let upd=0,add=0,skip=0;
+  for(const x of r){const name=(String(x[kf]||'').trim()+' '+String(x[kl]||'').trim()).trim();if(!name)continue;const k=NORM(name);
+    const role=kr?String(x[kr]).trim():'',st=ks?String(x[ks]).trim():'';
+    const u=old.get(k);if(u){if(u.role!==role||u.st!==st)upd++;u.role=role;u.st=st;continue}
+    const ts=mem.get(k);if(!ts){skip++;continue}
+    const nu={name,teams:ts,role,st};old.set(k,nu);add++}
+  S.users=[...old.values()].sort((a,b)=>a.name.localeCompare(b.name));S.fUsr=f.name;S.uSkip=(S.uSkip||0);
+  setTimeout(()=>toast(`User export merged: ${upd} roles or statuses updated, ${add} people added from the team export, ${skip} without a team skipped.`),400);
+  if(!old.size)throw Error('This user export has no team column. Load the user list or team export first, then this file.');
+}
+async function loadVer(f){
+  const r=rowsOf(await readBook(f));if(!r.length)throw Error('The report is empty.');
+  const k={id:col(r[0],'Verification ID'),c:col(r[0],'Compliant'),n:col(r[0],'Non-Compliant'),v:col(r[0],'Verifier(s)','Verifier'),a:col(r[0],'Site - Level 1'),d:col(r[0],'Created (local time)','Created')};
+  const miss=Object.entries(k).filter(([,v])=>!v).map(([x])=>({id:'Verification ID',c:'Compliant',n:'Non-Compliant',v:'Verifier(s)',a:'Site - Level 1',d:'Created (local time)'}[x]));
+  if(miss.length)throw Error('Missing columns in the report: '+miss.join(', '));
+  const by=new Map();
+  for(const x of r){const id=String(x[k.id]).trim();if(!id)continue;
+    let o=by.get(id);if(!o){o={id,v:[...new Set(list(x[k.v]))],a:String(x[k.a]).trim(),m:monthKey(x[k.d]),day:dayKey(x[k.d]),c:0,n:0,r:0};by.set(id,o)}
+    o.r++;o.c+=+x[k.c]||0;o.n+=+x[k.n]||0}
+  S.ver=[...by.values()];S.fVer=f.name;
+  const ms=months();if(!ms.includes(S.month))S.month=ms[ms.length-1]||'';
+}
+const months=()=>[...new Set((S.ver||[]).map(v=>v.m).filter(Boolean))].sort();
+const curM=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
+const mLabel=m=>m?MONL[+m.slice(5)-1]+' '+m.slice(0,4):'';
+
+/* ---------- counting ---------- */
+function compute(){
+  const D=S.depts.map(d=>({...d,done:0,c:0,n:0,yd:0,ydn:0})),YD=yDay();let ydForms=0,ydOld=false;
+  const idx=new Map();if(S.teams)for(const[t,ms]of Object.entries(S.teams))for(const m of ms){const k=NORM(m);if(!idx.has(k))idx.set(k,new Set());idx.get(k).add(t)}
+  for(const u of S.users||[])idx.set(NORM(u.name),new Set(u.teams));const byName={};
+  const TOK=n=>String(n).toLowerCase().normalize('NFD').replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(Boolean);
+  const pl=new Map();for(const ms of Object.values(S.teams||{}))for(const m of ms)pl.set(NORM(m),m);for(const u of S.users||[])pl.set(NORM(u.name),u.name);
+  const people=[...pl].map(([k,name])=>({k,name,tok:TOK(name)}));
+  const sub=(a,b)=>{let i=0;for(const x of b)if(x===a[i])i++;return i===a.length};
+  const lev1=(a,b)=>{if(Math.abs(a.length-b.length)>1)return false;let i=0,j=0,e=0;while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++;continue}if(++e>1)return false;if(a.length>b.length)i++;else if(b.length>a.length)j++;else{i++;j++}}return e+(a.length-i)+(b.length-j)<=1};
+  const fzc=new Map(),fuzzy=name=>{const k=NORM(name);if(fzc.has(k))return fzc.get(k);const t=TOK(name);
+    const c=people.filter(p=>(p.tok.length>=2&&p.tok.length<t.length&&p.tok[0]===t[0]&&p.tok[p.tok.length-1]===t[t.length-1]&&sub(p.tok,t))||(k.length>=10&&lev1(p.k,k)));
+    const r=c.length===1?c[0]:null;fzc.set(k,r);return r};
+  const di=n=>D.findIndex(d=>d.name===n);
+  const iss=new Map(),hit0=(key,o,v)=>{const x=iss.get(key)||{...o,cnt:0,areas:{}};x.cnt++;x.areas[v.a]=(x.areas[v.a]||0)+1;iss.set(key,x)};
+  let skipped=0;const unit=v=>S.unit==='form'?1:(v.r||1);
+  for(const v of S.ver||[]){
+    const inM=v.m===S.month,inY=v.day?v.day===YD:false;if(!v.day)ydOld=true;
+    if(!inM&&!inY)continue;let d=-1;if(inY)ydForms++;
+    const add=j=>{if(inM){D[j].done+=unit(v);D[j].c+=v.c;D[j].n+=v.n}if(inY){D[j].yd+=unit(v);D[j].ydn+=v.n}};
+    const hit=(...a)=>{if(inM)hit0(...a)};
+    if(S.mode==='area'){
+      const key='a:'+NORM(v.a);
+      if(key in S.over){if(S.over[key]==='')skipped++;else d=di(S.over[key])}
+      else d=D.findIndex(x=>x.areas.some(a=>NORM(a)===NORM(v.a)));
+      if(d<0&&!(key in S.over&&S.over[key]===''))hit(key,{kind:'miss',label:v.a||'(blank)'},v);
+    }else{
+      const got=new Set();d=-1;
+      for(const name of v.v){const key='v:'+NORM(name);if(inM)byName[NORM(name)]=(byName[NORM(name)]||0)+1;
+        if(key in S.over){const j=di(S.over[key]);if(j>=0)got.add(j);else if(S.over[key]==='')skipped++;continue}
+        let ts=idx.get(NORM(name)),fz=null;
+        if(!ts){fz=fuzzy(name);if(fz)ts=idx.get(fz.k)}
+        const ds=ts?D.map((x,i)=>x.teams.some(t=>ts.has(t))?i:-1).filter(i=>i>=0):[];
+        if(ds.length){got.add(ds[0]);if(fz)hit(key,{kind:'fuzzy',label:name,match:fz.name,opts:[D[ds[0]].name]},v);else if(ds.length>1)hit(key,{kind:'amb',label:name,opts:ds.map(i=>D[i].name)},v)}
+        else hit(key,{kind:'miss',label:name,why:ts?'In '+[...ts].join(', ')+(fz?' as '+fz.name:'')+', which is not on the slide':'Not in any team in the team export or user list'},v);
+      }
+      for(const j of got)add(j);
+      continue;
+    }
+    if(d>=0)add(d);
+  }
+  for(const d of D){d.plan=d.planned!=null&&d.planned!==''?+d.planned:d.sup*S.perSup;d.vp=d.plan?d.done/d.plan:0;d.np=d.c+d.n?d.n/(d.c+d.n):0}
+  const T={name:'Total',sup:0,plan:0,done:0,c:0,n:0,yd:0,ydn:0,ydForms,ydOld};for(const d of D){T.yd+=d.yd;T.ydn+=d.ydn;T.sup+=+d.sup||0;T.plan+=d.plan;T.done+=d.done;T.c+=d.c;T.n+=d.n}
+  T.vp=T.plan?T.done/T.plan:0;T.np=T.c+T.n?T.n/(T.c+T.n):0;
+  return{D,T,iss:[...iss.entries()],skipped,idx,byName};
+}
+/* Excel rules from the screenshots. */
+const vCol=v=>v===0?'red':v>1?'pur':v>=1?'grn':null;
+const nCol=v=>v===0?'red':v>=0.3?'pur':v>=0.2?'grn':null;
+const HEX={red:'FF0000',grn:'00B050',pur:'7030A0'};
+const pct=v=>Math.round(v*100)+'%';
+const HEAD=['Department','NB.Supervisors','Planned/Month','Completed','Verification %/Month','Non-Compliance','Non-Compliance %'];
+const CW=[300,213,211,169,236,226,226];
+const fmt=v=>(+v||0).toLocaleString('en-US');
+const cells=(d,tot)=>[d.name,fmt(d.sup),fmt(d.plan),fmt(d.done),pct(d.vp),fmt(d.n),pct(d.np)];
+const fills=(d,tot)=>[null,null,null,null,vCol(d.vp),null,tot?null:nCol(d.np)].map((c,i)=>tot&&i===4&&c!=='grn'?null:c);
+
+/* ---------- slide layout: one list of shapes, drawn to canvas (PNG) and to PowerPoint ---------- */
+const PAL={rust:'B95E2E',gold:'C59A5C',slate:'66777B',ink:'2F3A3D',sub:'7A8588',line:'E4DFD8',zebra:'F8F5F1',track:'EEE9E2'};
+const PILL={red:'FF0000',grn:'00B050',pur:'7030A0'};
+const FULL={red:['FF0000','FFFFFF'],grn:['00B050','FFFFFF'],pur:['7030A0','FFFFFF']};
+const TS=()=>S.look==='palette'?{head:'66777B',headTxt:'FFFFFF',tot:'C59A5C',grid:true,alert:FULL,ink:'000000'}
+  :S.look==='excel'?{head:'D6DCE4',headTxt:'000000',tot:'9BC2E6',grid:true,alert:FULL,ink:'000000'}
+  :{head:'EEF0F1',headTxt:'2F3A3D',tot:'F4EEE5',grid:false,zebra:'FAFAFA',line:'E3E6E8',alert:{red:['FBE3E1','B42318'],grn:['E2F3E8','1E7B46'],pur:['EEE6F6','5B2A86']},ink:'3C4649'};
+const SW=13.333,SH=7.5;
+function layout(R){
+  const o=[],M=0.45,TW=SW-2*M;
+  const rect=(x,y,w,h,fill,line,r,lw)=>o.push({t:'r',x,y,w,h,fill,line,r,lw});
+  const text=(x,y,w,h,s,pt,color,a={})=>s!==''&&o.push({t:'x',x,y,w,h,s:String(s),pt,color,bold:!!a.b,al:a.al||'left'});
+  // header
+  rect(0,0,SW,0.95,PAL.slate,null,0);
+  text(M,0.2,8,0.55,S.title||'CRM MTD',26,'FFFFFF',{b:1});
+  const mw=2.0;rect(SW-M-mw,0.24,mw,0.48,PAL.rust,null,0.06);text(SW-M-mw,0.24,mw,0.48,mLabel(S.month||curM()),14,'FFFFFF',{b:1,al:'center'});
+  // KPI cards
+  const K=kpis(R),g=0.12,kw=(TW-g*(K.length-1))/K.length,ky=1.2,kh=0.98,AC=Array(7).fill(PAL.slate);
+  K.forEach((k,i)=>{const x=M+i*(kw+g),ac=AC[i];rect(x,ky,kw,kh,'FFFFFF',PAL.gold,0.06,1.25);
+    text(x+0.1,ky+0.1,kw-0.2,0.24,k.l,10.5,ac,{b:1,al:'center'});
+    text(x+0.1,ky+0.32,kw-0.2,0.42,k.v,22,PAL.ink,{b:1,al:'center'});
+    if(k.up)text(x+kw/2+k.v.length*0.085+0.06,ky+0.36,0.8,0.36,'▲ '+k.up.toLocaleString('en-US'),10,'1E7B46',{b:1});
+    if(k.bar!=null){text(x+0.1,ky+0.68,kw-0.2,0.18,k.s,9,PAL.sub,{al:'center'});rect(x+0.16,ky+0.86,kw-0.32,0.06,PAL.track,null,0);if(k.bar>0)rect(x+0.16,ky+0.86,(kw-0.32)*Math.min(1,k.bar),0.06,PAL.rust,null,0)}
+    else text(x+0.1,ky+0.7,kw-0.2,0.2,k.s,9,PAL.sub,{al:'center'})});
+  const ty=2.36,hh=0.46,n=R.D.length,rh=Math.min(0.3,(7.2-ty-hh)/(n+1)),fs=Math.max(8,Math.min(12,rh*72*0.6));
+  const cw=CW.map(c=>c/CW.reduce((a,b)=>a+b)*TW),cx=cw.map((c,i)=>M+cw.slice(0,i).reduce((a,b)=>a+b,0));
+  const tb={x:M,y:ty,w:TW,cw,hh,rh,fs,rows:[]};
+  const rows=[...R.D.map(d=>[d,false]),[R.T,true]];
+  rows.forEach(([d,tot],r)=>{const c=cells(d,tot),f=fills(d,tot),y=ty+hh+r*rh;
+    const st=TS(),bg=tot?st.tot:(st.zebra&&r%2?st.zebra:'FFFFFF');tb.rows.push({c,fills:f.map(col=>col?st.alert[col][0]:bg),txt:f.map((col,i)=>col?st.alert[col][1]:(i===0||tot?PAL.ink:st.ink)),bold:f.map((col,i)=>!!col&&!st.grid||i===0||tot),tot})});
+  return{o,tb};
+}
+function kpis(R){
+  const T=R.T,act=R.D.filter(d=>d.plan>0),zero=act.filter(d=>d.done===0),best=T.done?[...act].sort((a,b)=>b.vp-a.vp)[0]:null;
+  const nm=a=>a.length?a.slice(0,3).map(d=>d.name).join(', ')+(a.length>3?' +'+(a.length-3):''):'None';
+  return[{l:'Yesterday · '+dLabel(yDay()),v:T.yd.toLocaleString('en-US'),s:T.ydOld?'Reload the report to see days':T.ydn+' non-compliance'},
+    {l:'Completed',v:T.done.toLocaleString('en-US'),up:T.yd,s:'of '+T.plan.toLocaleString('en-US')+' planned'},
+    {l:'Verification rate',v:pct(T.vp),s:T.plan-T.done>0?(T.plan-T.done).toLocaleString('en-US')+' still to do':'Target reached',bar:T.vp},
+    {l:'Non-compliance',v:T.n.toLocaleString('en-US'),s:''},
+    {l:'Non-compliance %',v:pct(T.np),s:'',bar:T.np},
+    {l:'Top department',v:best?pct(best.vp):'–',s:best?best.name:'No data'},
+    {l:'Departments at 0%',v:String(zero.length),s:zero.length?nm(zero):''}];
+}
+function draw(cv,R){
+  const x=cv.getContext('2d'),W=cv.width,H=cv.height,k=W/SW,P=v=>v*k,pt=v=>v/72*k;
+  x.fillStyle='#fff';x.fillRect(0,0,W,H);
+  const F=(b,s)=>`${b?700:400} ${pt(s)}px Calibri, Carlito, "Segoe UI", Arial, sans-serif`;
+  const T=(s,X,Y,w,h,size,col,b,al)=>{x.font=F(b,size);x.fillStyle='#'+col;x.textBaseline='middle';x.textAlign=al;let t=s;while(x.measureText(t).width>P(w)-4&&t.length>3)t=t.slice(0,-2);if(t!==s)t=t.slice(0,-1)+'…';x.fillText(t,al==='left'?P(X):al==='right'?P(X+w):P(X+w/2),P(Y+h/2))};
+  const RR=(X,Y,w,h,r)=>{x.beginPath();x.roundRect(P(X),P(Y),P(w),P(h),Math.min(P(h)/2,P(r||0)*(r>=0.5?10:1)))};
+  const {o,tb}=layout(R);
+  // table first so pills sit on top
+  const cx=tb.cw.map((c,i)=>tb.x+tb.cw.slice(0,i).reduce((a,b)=>a+b,0));
+  const st=TS(),G='#A6A6A6',hl=(X,Y,w,col,lw)=>{x.strokeStyle='#'+col;x.lineWidth=lw;x.beginPath();x.moveTo(P(X),P(Y));x.lineTo(P(X+w),P(Y));x.stroke()};
+  const cell=(X,Y,w,h,fill,col,lw)=>{x.fillStyle='#'+fill;x.fillRect(P(X),P(Y),P(w),P(h));if(col){x.strokeStyle=col;x.lineWidth=lw;x.strokeRect(P(X),P(Y),P(w),P(h))}};
+  HEAD.forEach((h,i)=>{cell(cx[i],tb.y,tb.cw[i],tb.hh,st.head,st.grid?'#000':null,1.5);const al=i?'center':'left',X=i?cx[i]:cx[i]+0.1,w=i?tb.cw[i]:tb.cw[i]-0.1;x.font=F(1,tb.fs);
+    if(x.measureText(h).width<P(w)-8||!h.includes(' '))T(h,X,tb.y,w,tb.hh,tb.fs,st.headTxt,1,al);
+    else{const ws=h.split(' '),a=ws.slice(0,-1).join(' '),b=ws[ws.length-1];T(a,X,tb.y+0.02,w,tb.hh/2,tb.fs,st.headTxt,1,al);T(b,X,tb.y+tb.hh/2-0.02,w,tb.hh/2,tb.fs,st.headTxt,1,al)}});
+  tb.rows.forEach((r,j)=>{const y=tb.y+tb.hh+j*tb.rh;
+    r.c.forEach((v,i)=>{cell(cx[i],y,tb.cw[i],tb.rh,r.fills[i],st.grid?(r.tot?'#000':G):null,r.tot?1.5:1);T(v,i?cx[i]:cx[i]+0.1,y,i?tb.cw[i]:tb.cw[i]-0.1,tb.rh,tb.fs,r.txt[i],r.bold[i],i?'center':'left')});
+    if(!st.grid){if(r.tot)hl(tb.x,y,tb.w,PAL.gold,3);else if(j<tb.rows.length-2)hl(tb.x,y+tb.rh,tb.w,st.line,1)}});
+  if(st.grid){x.strokeStyle='#000';x.lineWidth=2.5;x.strokeRect(P(tb.x),P(tb.y),P(tb.w),P(tb.hh+tb.rows.length*tb.rh))}
+  else hl(tb.x,tb.y+tb.hh+tb.rows.length*tb.rh,tb.w,PAL.gold,3);
+  if(!st.grid)hl(tb.x,tb.y+tb.hh,tb.w,PAL.slate,3);
+  for(const s of o){
+    if(s.t==='r'){RR(s.x,s.y,s.w,s.h,s.r);if(s.fill){x.fillStyle='#'+s.fill;x.fill()}if(s.line){x.strokeStyle='#'+s.line;x.lineWidth=s.lw?s.lw/72*k:1.5;x.stroke()}}
+    else if(s.t==='l'){x.strokeStyle='#'+s.color;x.lineWidth=2;x.beginPath();x.moveTo(P(s.x),P(s.y));x.lineTo(P(s.x+s.w),P(s.y));x.stroke()}
+    else T(s.s,s.x,s.y,s.w,s.h,s.pt,s.color,s.bold,s.al)}
+}
+
+/* ---------- PowerPoint ---------- */
+async function pptx(R){
+  const p=new PptxGenJS();p.layout='LAYOUT_WIDE';const sl=p.addSlide();sl.background={color:'FFFFFF'};
+  const {o,tb}=layout(R),FF='Calibri';
+  const st=TS(),GL={type:'solid',pt:0.5,color:'A6A6A6'},BL={type:'solid',pt:1,color:'000000'},NO={type:'none'},ln=(c,w)=>({type:'solid',pt:w,color:c});
+  const hb=st.grid?BL:[NO,NO,ln(PAL.slate,1.5),NO],rb=(r,j)=>st.grid?(r.tot?BL:GL):r.tot?[ln(PAL.gold,1.5),NO,ln(PAL.gold,1.5),NO]:[NO,NO,j<tb.rows.length-2?ln(st.line,0.5):NO,NO];
+  const rows=[HEAD.map((h,i)=>({text:h,options:{bold:true,color:st.headTxt,fill:{color:st.head},align:i?'center':'left',valign:'middle',border:hb,margin:[0,i?0.03:0.1,0,i?0.03:0.1]}}))];
+  tb.rows.forEach((r,j)=>rows.push(r.c.map((v,i)=>({text:v,options:{bold:r.bold[i],color:r.txt[i],fill:{color:r.fills[i]},align:i?'center':'left',valign:'middle',border:rb(r,j),margin:[0,i?0.03:0.1,0,i?0.03:0.1]}}))));
+  sl.addTable(rows,{x:tb.x,y:tb.y,w:tb.w,colW:tb.cw,rowH:[tb.hh,...Array(tb.rows.length).fill(tb.rh)],fontFace:FF,fontSize:Math.round(tb.fs*2)/2,autoPage:false});
+  for(const s of o){
+    if(s.t==='r')sl.addShape(s.r?p.ShapeType.roundRect:p.ShapeType.rect,{x:s.x,y:s.y,w:s.w,h:s.h,fill:{color:s.fill||'FFFFFF',transparency:s.fill?0:100},line:s.line?{color:s.line,width:s.lw||0.75}:{type:'none'},rectRadius:s.r?Math.min(0.5,s.r>=0.5?0.5:0.1):undefined});
+    else if(s.t==='l')sl.addShape(p.ShapeType.line,{x:s.x,y:s.y,w:s.w,h:0,line:{color:s.color,width:1}});
+    else sl.addText(s.s,{x:s.x,y:s.y,w:s.w,h:s.h,fontFace:FF,fontSize:s.pt,color:s.color,bold:s.bold,align:s.al,valign:'middle',margin:0,fit:'shrink'})}
+  return p.write({outputType:'blob'});
+}
+async function saveFile(name,blob){
+  let dl=null;try{dl=window.claude&&claude.use?await claude.use('downloads'):null}catch(e){}
+  if(dl){try{await dl.save({filename:name,data:blob});return}catch(e){if(e&&e.code==='declined')return;if(e&&!['unavailable','not_granted','capability_disabled','capability_removed','host_unavailable'].includes(e.code)){toast(e.message||'Could not save the file.');return}}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();
+}
+const fname=ext=>`${(S.title||'slide').replace(/[^\w-]+/g,'_')}_${S.month||'month'}.${ext}`;
+
+/* ---------- UI ---------- */
+let R;
+function refresh(full){
+  R=compute();draw($('slide'),R);
+  R.D.forEach((d,i)=>{const td=document.querySelector(`#tb tr[data-i="${i}"] td.n`);if(td)td.textContent=d.done;const pl=document.querySelector(`#tb tr[data-i="${i}"] .pl`);if(pl)pl.placeholder=d.sup*S.perSup});
+  const mv=(S.ver||[]).filter(v=>v.m===S.month),rows=mv.reduce((a,v)=>a+(v.r||1),0),miss=R.iss.filter(([,o])=>o.kind==='miss');
+  $('stat').textContent=S.ver?`${mLabel(S.month)}: ${mv.length} verification forms, ${rows} critical controls checked. ${miss.length?miss.length+(S.mode==='area'?' areas':' verifiers')+' outside the slide\'s teams left out.':'All matched.'}`:'Load the verification report to fill Completed and Non-Compliance.';
+  if(full!==false){renderIssues();renderUsers()}save();
+}
+const autoOf=(k,ts)=>{const set=new Set(ts||[]);return S.depts.filter(d=>d.teams.some(t=>set.has(t))).map(d=>d.name)};
+function renderUsers(){
+  if(!S.users){return}
+  const q=NORM($('uq').value),f=$('uf').value;let shown=0;
+  const rows=S.users.map(u=>{const k=NORM(u.name),key='v:'+k,au=autoOf(k,u.teams),ov=key in S.over?S.over[key]:null,n=(R&&R.byName[k])||0;return{u,k,key,au,ov,n}})
+    .filter(x=>(!q||NORM(x.u.name+' '+x.u.teams.join(' ')).includes(q))&&(f==='all'||(f==='ver'&&x.n)||(f==='multi'&&x.au.length>1)||(f==='none'&&!x.au.length)||(f==='chg'&&x.ov!==null)));
+  $('ucount').textContent=`${rows.length} of ${S.users.length} people${S.uSkip?` · ${S.uSkip} without a team skipped`:''}`;
+  const opts=(x)=>`<option value="__auto" ${x.ov===null?'selected':''}>${x.au.length?'Auto: '+esc(x.au[0]):'Auto: not on the slide'}</option>`+S.depts.map(d=>`<option ${x.ov===d.name?'selected':''}>${esc(d.name)}</option>`).join('')+`<option value="" ${x.ov===''?'selected':''}>Don't count</option>`;
+  $('ub').innerHTML=rows.slice(0,600).map(x=>`<tr><td>${esc(x.u.name)}${x.u.st&&x.u.st!=='ACTIVE'?` <span class="chip">${esc(x.u.st.toLowerCase())}</span>`:''}</td><td>${esc(x.u.role)}</td><td>${esc(x.u.teams.join(', '))}</td><td><select data-key="${esc(x.key)}" aria-label="Department for ${esc(x.u.name)}" style="min-height:38px;font-size:14px;max-width:240px">${opts(x)}</select></td><td class="n">${x.n||''}</td></tr>`).join('')||'<tr><td colspan="5" class="note">Nobody matches.</td></tr>';
+}
+function renderDepts(){
+  $('tb').innerHTML=S.depts.map((d,i)=>`<tr data-i="${i}"><td><input type="text" data-k="name" value="${esc(d.name)}" aria-label="Department name" style="min-width:150px"></td>
+  <td><input type="number" min="0" data-k="sup" value="${esc(d.sup)}" aria-label="Supervisors"></td>
+  <td><input type="number" min="0" class="pl" data-k="planned" value="${d.planned??''}" placeholder="${d.sup*S.perSup}" aria-label="Planned"></td>
+  <td class="n">0</td>
+  <td><input type="text" data-k="teams" value="${esc(d.teams.join(', '))}" list="tlist" aria-label="Teams" style="min-width:150px"></td>
+  <td><input type="text" data-k="areas" value="${esc(d.areas.join(', '))}" aria-label="Areas" style="min-width:150px"></td>
+  <td style="white-space:nowrap"><button class="ib" data-a="up" aria-label="Move up">↑</button> <button class="ib" data-a="dn" aria-label="Move down">↓</button> <button class="ib" data-a="rm" aria-label="Remove">✕</button></td></tr>`).join('');
+  const used=new Set(S.depts.flatMap(d=>d.teams.map(NORM))),all=Object.keys(S.teams||{});
+  const ua=[...new Set((S.ver||[]).map(v=>v.a))].filter(a=>a&&!S.depts.some(d=>d.areas.some(x=>NORM(x)===NORM(a))));
+  $('unused').innerHTML=(all.length?`<p class="note" style="margin-top:14px">Teams in the export not used by any department:</p><div class="chips">${all.filter(t=>!used.has(NORM(t))).map(t=>`<span class="chip">${esc(t)} · ${S.teams[t].length}</span>`).join('')||'<span class="note">none</span>'}</div>`:'')+
+    (ua.length?`<p class="note" style="margin-top:14px">Areas in the report not used by any department:</p><div class="chips">${ua.map(a=>`<span class="chip">${esc(a)}</span>`).join('')}</div>`:'')+
+    `<datalist id="tlist">${all.map(t=>`<option value="${esc(t)}">`).join('')}</datalist>`;
+  refresh();
+}
+function renderIssues(){
+  if(!S.ver){return}
+  const opt=(cur,names)=>`<option value="">Don't count</option>`+S.depts.map(d=>`<option ${cur===d.name?'selected':''}>${esc(d.name)}</option>`).join('');
+  const sel=(key,o)=>{const cur=key in S.over?S.over[key]:(o.opts?o.opts[0]:null);
+    return `<select data-key="${esc(key)}" aria-label="Department for ${esc(o.label)}">${cur===null?'<option value="__" selected>Not counted yet</option>':''}${opt(cur)}</select>`};
+  const top=a=>Object.entries(a).sort((p,q)=>q[1]-p[1]).slice(0,2).map(([k])=>k).join(', ');
+  const miss=R.iss.filter(([,o])=>o.kind==='miss').sort((a,b)=>b[1].cnt-a[1].cnt),amb=R.iss.filter(([,o])=>o.kind==='amb').sort((a,b)=>b[1].cnt-a[1].cnt),fzl=R.iss.filter(([,o])=>o.kind==='fuzzy').sort((a,b)=>b[1].cnt-a[1].cnt);
+  const ov=Object.entries(S.over).filter(([k])=>k.startsWith(S.mode==='area'?'a:':'v:'));
+  const who=S.mode==='area'?'Areas':'Verifiers';
+  $('issues').innerHTML=
+   `<p class="note">${miss.length?`${miss.length} ${who.toLowerCase()} are not in a team on the slide, so they are left out. Open the list to count any of them.`:`Every verification in ${esc(mLabel(S.month))} is matched to a department.`}</p>`+
+   (miss.length?`<details><summary>Left out (${miss.length})</summary>`:'')+miss.map(([k,o])=>`<div class="it"><b>${esc(o.label)}</b>${sel(k,o)}<span class="note">${o.cnt} verification${o.cnt>1?'s':''}${S.mode==='team'?' · usually in '+esc(top(o.areas)):''}${o.why?'<br>'+esc(o.why):''}</span></div>`).join('')+(miss.length?'</details>':'')+
+   (fzl.length?`<h2 style="margin-top:10px">Matched by a similar name</h2><p class="note">The name in the report is spelled differently from the team lists. Counted as shown. Change it if the match is wrong.</p>`+fzl.map(([k,o])=>`<div class="it"><b>${esc(o.label)}</b>${sel(k,o)}<span class="note">${o.cnt} verification${o.cnt>1?'s':''} · matched to ${esc(o.match)}</span></div>`).join(''):'')+
+   (amb.length?`<h2 style="margin-top:10px">In more than one department</h2><p class="note">Counted in the first department listed. Change it here if needed.</p>`+amb.map(([k,o])=>`<div class="it"><b>${esc(o.label)}</b>${sel(k,o)}<span class="note">${o.cnt} verification${o.cnt>1?'s':''} · teams in ${esc(o.opts.join(', '))}</span></div>`).join(''):'')+
+   (ov.length?`<details><summary>Your choices (${ov.length})</summary>${ov.map(([k,v])=>`<div class="it"><b>${esc(k.slice(2))}</b><button class="ib" data-clear="${esc(k)}">Undo</button><span class="note">${v?'Counted in '+esc(v):'Not counted'}</span></div>`).join('')}</details>`:'');
+}
+$('tb').addEventListener('input',e=>{const t=e.target,i=+t.closest('tr').dataset.i,k=t.dataset.k,d=S.depts[i];if(!k)return;
+  if(k==='sup')d.sup=+t.value||0;else if(k==='planned')d.planned=t.value===''?null:+t.value;else if(k==='name'){const old=d.name;d.name=t.value;for(const o in S.over)if(S.over[o]===old)S.over[o]=t.value}else d[k]=list(t.value);
+  refresh(k==='teams'||k==='areas'||k==='name')});
+$('tb').addEventListener('change',e=>{if(['teams','areas'].includes(e.target.dataset.k))renderDepts()});
+$('tb').addEventListener('click',e=>{const a=e.target.dataset.a;if(!a)return;const i=+e.target.closest('tr').dataset.i,D=S.depts;
+  if(a==='rm')D.splice(i,1);else{const j=a==='up'?i-1:i+1;if(j<0||j>=D.length)return;[D[i],D[j]]=[D[j],D[i]]}renderDepts()});
+$('issues').addEventListener('change',e=>{const k=e.target.dataset.key;if(!k||e.target.value==='__')return;S.over[k]=e.target.value;refresh()});
+$('issues').addEventListener('click',e=>{const k=e.target.dataset.clear;if(k){delete S.over[k];refresh()}});
+$('ub').addEventListener('change',e=>{const k=e.target.dataset.key;if(!k)return;if(e.target.value==='__auto')delete S.over[k];else S.over[k]=e.target.value;refresh()});
+$('uq').addEventListener('input',renderUsers);$('uf').addEventListener('change',renderUsers);
+let supUndo=null;
+$('bSup').onclick=()=>{if(!S.users){toast('Load the user list first.');return}
+  if(supUndo){S.depts.forEach((d,i)=>{if(supUndo[i]!=null)d.sup=supUndo[i]});supUndo=null;$('bSup').textContent='Count supervisors from user list';renderDepts();toast('Supervisor counts restored.');return}
+  const cnt={};for(const u of S.users){if(!/supervisor/i.test(u.role)||(u.st&&u.st!=='ACTIVE'))continue;const key='v:'+NORM(u.name);const d=key in S.over?S.over[key]:autoOf(NORM(u.name),u.teams)[0];if(d)cnt[d]=(cnt[d]||0)+1}
+  supUndo=S.depts.map(d=>d.sup);S.depts.forEach(d=>d.sup=cnt[d.name]||0);$('bSup').textContent='Undo supervisor counts';renderDepts();toast('Supervisors counted from the user list (active supervisors only).')};
+const SETK=['depts','perSup','mode','unit','look','title','over'];
+$('bSaveSet').onclick=async()=>{const o={app:'crm-slide',saved:new Date().toLocaleString()};for(const k of SETK)o[k]=S[k];
+  await saveFile('crm-slide-settings.json',new Blob([JSON.stringify(o,null,1)],{type:'application/json'}));$('setNote').textContent='Includes departments, supervisor counts, planned numbers and '+Object.keys(S.over).length+' counting choices.'};
+$('bLoadSet').onclick=()=>$('fSet').click();
+$('fSet').onchange=async()=>{const f=$('fSet').files[0];if(!f)return;try{const o=JSON.parse(await f.text());if(o.app!=='crm-slide')throw Error('That is not a settings file from this app.');
+  for(const k of SETK)if(k in o)S[k]=o[k];sync();renderDepts();toast('Settings loaded from '+f.name+'.')}catch(e){toast(e.message||'Could not read that file.')}$('fSet').value=''};
+$('bBI').onclick=()=>{useBuiltin(true);sync();renderDepts();toast('Built-in team and user lists restored. Your department changes are kept.')};
+$('bAdd').onclick=()=>{S.depts.push({name:'New department',sup:0,planned:null,teams:[],areas:[]});renderDepts()};
+$('bReset').onclick=()=>{S.depts=defDepts();renderDepts();toast('Departments reset to the defaults.')};
+$('bPaste').onclick=()=>{let n=0;for(const ln of $('paste').value.split(/\r?\n/)){const p=ln.split(/\t|;|,/).map(x=>x.trim());if(!p[0]||isNaN(parseFloat(p[1])))continue;
+  let d=S.depts.find(x=>NORM(x.name)===NORM(p[0]));if(!d){d={name:p[0],sup:0,planned:null,teams:[],areas:[]};S.depts.push(d)}
+  d.sup=parseFloat(p[1]);d.planned=p[2]!==undefined&&p[2]!==''&&!isNaN(parseFloat(p[2]))?parseFloat(p[2]):null;n++}
+  renderDepts();toast(`Updated ${n} department${n===1?'':'s'}.`)};
+for(const[id,k]of[['yday','yday'],['month','month'],['mode','mode'],['unit','unit'],['look','look'],['perSup','perSup'],['title','title']]){const el=$(id);
+  el.addEventListener('input',()=>{S[k]=k==='perSup'?(+el.value||0):el.value;refresh()})}
+function setupDrop(dz,inp,fn,lab){
+  inp.onchange=()=>inp.files[0]&&go(inp.files[0]);dz.onclick=e=>{if(e.target!==inp)inp.click()};dz.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();inp.click()}};
+  dz.ondragover=e=>{e.preventDefault()};dz.ondrop=e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)go(f)};
+  async function go(f){$(lab).textContent='Reading…';try{await fn(f);sync();renderDepts();toast('Loaded '+f.name)}catch(e){toast(e.message||'Could not read that file.');sync()}inp.value=''}
+}
+function sync(){
+  $('lUsr').textContent=S.fUsr?'✓ '+S.fUsr+' · '+(S.users||[]).length+' people':'Choose or drop file';$('dUsr').classList.toggle('ok',!!S.fUsr);
+  $('lTeam').textContent=S.fTeam?'✓ '+S.fTeam+' · '+Object.keys(S.teams||{}).length+' teams':'Choose or drop file';$('dTeam').classList.toggle('ok',!!S.fTeam);
+  $('lVer').textContent=S.fVer?'✓ '+S.fVer+' · '+(S.ver||[]).length+' verifications':'Choose or drop file';$('dVer').classList.toggle('ok',!!S.fVer);
+  const ms=months();$('month').innerHTML=ms.length?ms.map(m=>`<option value="${m}" ${m===S.month?'selected':''}>${mLabel(m)}</option>`).join(''):`<option>${mLabel(curM())} (no report loaded)</option>`;
+  $('mode').value=S.mode;$('unit').value=S.unit;$('yday').value=yDay();$('look').value=S.look||'soft';$('perSup').value=S.perSup;$('title').value=S.title;
+}
+setupDrop($('dTeam'),$('fTeam'),loadTeams,'lTeam');setupDrop($('dUsr'),$('fUsr'),loadUsers,'lUsr');setupDrop($('dVer'),$('fVer'),loadVer,'lVer');
+$('bPng').onclick=()=>$('slide').toBlob(b=>saveFile(fname('png'),b),'image/png');
+$('bPptx').onclick=async()=>{try{await saveFile(fname('pptx'),await pptx(R))}catch(e){toast('Could not build the PowerPoint: '+e.message)}};
+$('bCopy').onclick=()=>$('slide').toBlob(async b=>{try{await navigator.clipboard.write([new ClipboardItem({'image/png':b})]);toast('Slide image copied. Paste it into PowerPoint or email.')}catch(e){toast('Copying images is blocked here. Use Download PNG.')}},'image/png');
+window.__crm={S,compute,refresh};
+sync();renderDepts();
+}
+</script>
+</body>
+</html>
