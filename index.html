@@ -273,12 +273,13 @@ function compute(){
 const vCol=v=>v===0?'red':v>1?'pur':v>=1?'grn':null;
 const nCol=v=>v===0?'red':v>=0.3?'pur':v>=0.2?'grn':null;
 const HEX={red:'FF0000',grn:'00B050',pur:'7030A0'};
-const pct=v=>Math.round(v*100)+'%';
+const FLP=v=>Math.floor(v*100+1e-9);/* always round % down */
+const pct=v=>FLP(v)+'%';
 const HEAD=['Department','NB.Supervisors','Planned/Month','Completed','Verification %/Month','Non-Compliance','Non-Compliance %'];
 const CW=[300,213,211,169,236,226,226];
 const fmt=v=>(+v||0).toLocaleString('en-US');
 const cells=(d,tot)=>[d.name,fmt(d.sup),fmt(d.plan),fmt(d.done),pct(d.vp),fmt(d.n),pct(d.np)];
-const fills=(d,tot)=>[null,null,null,null,vCol(d.vp),null,tot?null:nCol(d.np)].map((c,i)=>tot&&i===4&&c!=='grn'?null:c);
+const fills=(d,tot)=>[null,null,null,null,vCol(FLP(d.vp)/100),null,tot?null:nCol(FLP(d.np)/100)].map((c,i)=>tot&&i===4&&c!=='grn'?null:c);
 
 /* ---------- slide layout: one list of shapes, drawn to canvas (PNG) and to PowerPoint ---------- */
 const PAL={rust:'B95E2E',gold:'C59A5C',slate:'66777B',ink:'2F3A3D',sub:'7A8588',line:'E4DFD8',zebra:'F8F5F1',track:'EEE9E2'};
