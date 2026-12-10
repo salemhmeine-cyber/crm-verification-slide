@@ -295,7 +295,7 @@ function layout(R){
   const text=(x,y,w,h,s,pt,color,a={})=>s!==''&&o.push({t:'x',x,y,w,h,s:String(s),pt,color,bold:!!a.b,al:a.al||'left'});
   // header
   text(M,0.2,8,0.55,S.title||'CRM MTD',26,PAL.slate,{b:1});
-  rect(M,0.9,TW,0.06,PAL.gold,null,0);
+  rect(M,0.91,TW,0.025,PAL.gold,null,0);
   const mw=2.0;rect(SW-M-mw,0.24,mw,0.48,PAL.rust,null,0.06);text(SW-M-mw,0.24,mw,0.48,mLabel(S.month||curM()),14,'FFFFFF',{b:1,al:'center'});
   // KPI cards
   const K=kpis(R),g=0.12,kw=(TW-g*(K.length-1))/K.length,ky=1.2,kh=0.98,AC=Array(7).fill(PAL.slate);
