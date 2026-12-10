@@ -71,7 +71,7 @@ details summary{cursor:pointer;font-weight:600;min-height:32px}
     <label>Month<select id="month"></select></label>
     <label>Count each verification by<select id="mode"><option value="team">Verifier's team (team export)</option><option value="area">Work area (Site – Level 1)</option></select></label>
     <label>Completed counts<select id="unit"><option value="row">Each critical control checked</option><option value="form">Each verification form (ID)</option></select></label>
-    <label>Non-compliance % counts<select id="ncm"><option value="check">Checks with a non-compliance ÷ completed</option><option value="item">Non-compliant answers ÷ all answers</option><option value="done">Non-compliances ÷ completed</option></select></label>
+    <label>Non-compliance % counts<select id="ncm"><option value="sum">Non-compliances ÷ (completed + non-compliances)</option><option value="check">Checks with a non-compliance ÷ completed</option><option value="item">Non-compliant answers ÷ all answers</option><option value="done">Non-compliances ÷ completed</option></select></label>
     <label>Verifications per supervisor<input type="number" id="perSup" min="0" step="1" style="width:110px"></label>
     <label style="display:none">Yesterday's date<input type="date" id="yday"></label>
     <label>Table colours<select id="look"><option value="soft">Soft (recommended)</option><option value="excel">Original (Excel)</option><option value="palette">Your palette</option></select></label>
@@ -162,7 +162,7 @@ const DEF=[["Camp",6,"Camp",""],["Environment",4,"Environment","Environment"],["
 const list=s=>String(s||'').split(',').map(x=>x.trim()).filter(Boolean);
 const defDepts=()=>DEF.map(([name,sup,t,a])=>({name,sup,planned:null,teams:list(t),areas:list(a)}));
 const KEY='crm-slide-v1';
-let S={depts:defDepts(),perSup:10,mode:'team',unit:'row',ncm:'check',look:'soft',title:'CRM MTD',month:'',over:{},teams:null,ver:null,fTeam:'',fVer:''};
+let S={depts:defDepts(),perSup:10,mode:'team',unit:'row',ncm:'sum',look:'soft',title:'CRM MTD',month:'',over:{},teams:null,ver:null,fTeam:'',fVer:''};
 try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j)S=Object.assign(S,j)}catch(e){}
 const BI_LABEL='Built in · 8 Dec 2026';
 function useBuiltin(force){let B;try{B=JSON.parse(document.getElementById('builtin').textContent)}catch(e){return}
@@ -250,7 +250,7 @@ const curM=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth(
 const mLabel=m=>m?MONL[+m.slice(5)-1]+' '+m.slice(0,4):'';
 
 /* ---------- counting ---------- */
-const NP=d=>(S.ncm||'check')==='check'?(d.done?d.dn/d.done:0):S.ncm==='done'?(d.done?d.n/d.done:0):(d.c+d.n?d.n/(d.c+d.n):0);
+const NP=d=>(S.ncm||'sum')==='sum'?(d.done+d.n?d.n/(d.done+d.n):0):S.ncm==='check'?(d.done?d.dn/d.done:0):S.ncm==='done'?(d.done?d.n/d.done:0):(d.c+d.n?d.n/(d.c+d.n):0);
 function compute(){
   const D=S.depts.map(d=>({...d,done:0,c:0,n:0,dn:0,yd:0,ydn:0})),YD=yDay();let ydForms=0,ydOld=false;
   const idx=new Map();if(S.teams)for(const[t,ms]of Object.entries(S.teams))for(const m of ms){const k=NORM(m);if(!idx.has(k))idx.set(k,new Set());idx.get(k).add(t)}
@@ -487,7 +487,7 @@ function sync(){
   $('lTeam').textContent=S.fTeam?'✓ '+S.fTeam+' · '+Object.keys(S.teams||{}).length+' teams':'Choose or drop file';$('dTeam').classList.toggle('ok',!!S.fTeam);
   $('lVer').textContent=S.fVer?'✓ '+S.fVer+' · '+(S.ver||[]).length+' verifications':'Choose or drop file';$('dVer').classList.toggle('ok',!!S.fVer);
   const ms=months();$('month').innerHTML=ms.length?ms.map(m=>`<option value="${m}" ${m===S.month?'selected':''}>${mLabel(m)}</option>`).join(''):`<option>${mLabel(curM())} (no report loaded)</option>`;
-  $('mode').value=S.mode;$('unit').value=S.unit;$('ncm').value=S.ncm||'check';$('yday').value=yDay();$('look').value=S.look||'soft';$('perSup').value=S.perSup;$('title').value=S.title;
+  $('mode').value=S.mode;$('unit').value=S.unit;$('ncm').value=S.ncm||'sum';$('yday').value=yDay();$('look').value=S.look||'soft';$('perSup').value=S.perSup;$('title').value=S.title;
 }
 setupDrop($('dTeam'),$('fTeam'),loadTeams,'lTeam');setupDrop($('dUsr'),$('fUsr'),loadUsers,'lUsr');setupDrop($('dVer'),$('fVer'),loadVer,'lVer');
 $('bPng').onclick=()=>$('slide').toBlob(b=>saveFile(fname('png'),b),'image/png');
